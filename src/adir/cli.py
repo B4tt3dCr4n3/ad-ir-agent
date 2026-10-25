@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from adir.analyzers import ANALYZERS
+from adir.analyzers import ANALYZER_NAMES, NEEDS_LLM, build_analyzer
 from adir.collector.filter import EventFilterConfig, FilteredSource
 from adir.collector.snapshot import (
     read_manifest,
@@ -21,6 +21,7 @@ from adir.collector.source import FileSource
 from adir.evaluator.evaluate import evaluate_run, write_metrics
 from adir.evaluator.matching import MatchingConfig
 from adir.evaluator.metrics import Summary
+from adir.llm import get_llm
 from adir.synthetic.generator import SCENARIOS, generate_run
 
 app = typer.Typer(
@@ -84,9 +85,10 @@ def analyze(
     repeats: Annotated[int, typer.Option(help="Кількість повторів для LLM-аналізаторів")] = 5,
 ) -> None:
     """Прогнати аналізатор на замороженому знімку подій."""
-    if analyzer not in ANALYZERS:
-        raise typer.BadParameter(f"доступні аналізатори: {', '.join(ANALYZERS)}")
-    impl = ANALYZERS[analyzer]()
+    if analyzer not in ANALYZER_NAMES:
+        raise typer.BadParameter(f"доступні аналізатори: {', '.join(ANALYZER_NAMES)}")
+    llm = get_llm() if analyzer in NEEDS_LLM else None
+    impl = build_analyzer(analyzer, llm)
     source = FilteredSource(FileSource(run_dir), EventFilterConfig.load(), read_manifest(run_dir))
     if impl.deterministic:
         repeats = 1

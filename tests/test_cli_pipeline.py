@@ -3,9 +3,6 @@ import json
 from typer.testing import CliRunner
 
 from adir.cli import app
-from adir.collector.snapshot import read_manifest, write_findings
-from adir.collector.source import FileSource
-from adir.schemas import Finding
 
 runner = CliRunner()
 
@@ -25,14 +22,12 @@ def test_synthetic_collect_then_evaluate(tmp_path):
 
     assert runner.invoke(app, ["evaluate", str(run_dir)]).exit_code == 1  # ще немає findings
 
-    manifest = read_manifest(run_dir)
-    alerts = FileSource(run_dir).alerts(manifest.window_start, manifest.window_end)
-    findings = [
-        Finding(analyzer="rules", technique_id=t, timestamp=a.timestamp, host=a.host)
-        for a in alerts
-        for t in a.technique_ids
-    ]
-    write_findings(run_dir, "rules", 0, findings)
+    analyze = ["analyze", str(run_dir), "--analyzer", "rules"]
+    result = runner.invoke(app, analyze)
+    assert result.exit_code == 0, result.output
+    assert (run_dir / "findings" / "rules" / "rep01.json").exists()
+    assert not (run_dir / "findings" / "rules" / "rep02.json").exists()  # детермінований
+    assert runner.invoke(app, analyze).exit_code == 1  # висновки не перезаписуються
 
     result = runner.invoke(app, ["evaluate", str(run_dir)])
     assert result.exit_code == 0, result.output
@@ -40,4 +35,11 @@ def test_synthetic_collect_then_evaluate(tmp_path):
     metrics = json.loads((run_dir / "metrics.json").read_text())
     agg = metrics["analyzers"]["rules"]["aggregate"]["metrics"]
     assert agg["detection_rate"]["mean"] == 1.0
+    assert agg["source_host_accuracy"]["mean"] == 0.5
     assert metrics["matching_config"]["time_tolerance_minutes"] == 5
+
+
+def test_unknown_analyzer(tmp_path):
+    run_dir = tmp_path / "run"
+    runner.invoke(app, ["collect", str(run_dir), "--synthetic", "benign"])
+    assert runner.invoke(app, ["analyze", str(run_dir), "--analyzer", "nope"]).exit_code != 0

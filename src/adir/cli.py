@@ -8,7 +8,16 @@ from typing import Annotated
 
 import typer
 
-from adir.collector.snapshot import write_ground_truth, write_manifest, write_snapshot
+from adir.analyzers import ANALYZERS
+from adir.collector.filter import EventFilterConfig, FilteredSource
+from adir.collector.snapshot import (
+    read_manifest,
+    write_findings,
+    write_ground_truth,
+    write_manifest,
+    write_snapshot,
+)
+from adir.collector.source import FileSource
 from adir.evaluator.evaluate import evaluate_run, write_metrics
 from adir.evaluator.matching import MatchingConfig
 from adir.evaluator.metrics import Summary
@@ -75,7 +84,20 @@ def analyze(
     repeats: Annotated[int, typer.Option(help="Кількість повторів для LLM-аналізаторів")] = 5,
 ) -> None:
     """Прогнати аналізатор на замороженому знімку подій."""
-    _not_implemented("analyze")
+    if analyzer not in ANALYZERS:
+        raise typer.BadParameter(f"доступні аналізатори: {', '.join(ANALYZERS)}")
+    impl = ANALYZERS[analyzer]()
+    source = FilteredSource(FileSource(run_dir), EventFilterConfig.load(), read_manifest(run_dir))
+    if impl.deterministic:
+        repeats = 1
+    for rep in range(1, repeats + 1):
+        findings = impl.analyze(source, *source.window)
+        try:
+            path = write_findings(run_dir, analyzer, rep, findings)
+        except FileExistsError as exc:
+            typer.echo(f"{exc}; висновки не перезаписуються.", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(f"{analyzer} rep{rep:02d}: {len(findings)} висновків -> {path}")
 
 
 def _fmt(summary: Summary) -> str:

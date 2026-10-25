@@ -57,6 +57,11 @@ class FilteredSource:
         self._allow = {channel: set(codes) for channel, codes in config.allow.items()}
         self._ignore = [p.casefold() for p in config.noise.ignore_accounts]
 
+    @property
+    def window(self) -> tuple[datetime, datetime]:
+        """Вікно прогону з буфером — межі, які передаються аналізаторам."""
+        return self._lo, self._hi
+
     def _allowed(self, event: Event) -> bool:
         if event.code not in self._allow.get(event.channel, ()):
             return False

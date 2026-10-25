@@ -5,3 +5,4 @@
 - 2026-10-25 — план реалізації по компонентах; скелет репозиторію (`pyproject.toml`, структура `src/adir/`, заглушки модулів і CLI), контракти даних `schemas.py`, конфіги-заготовки в `config/`, `.env.example`, ADR 0001–0002, smoke-тести.
 - 2026-10-25 — генератор синтетичних прогонів (`synthetic/generator.py`), evaluator: зіставлення (`evaluator/matching.py`) і метрики з агрегацією повторів (`evaluator/metrics.py`), `config/matching.yaml`, поле `target_host` в еталоні, ADR 0003, тести.
 - 2026-10-25 — collector: розкладка теки прогону (`collector/snapshot.py`), `FileSource`, фільтр подій `FilteredSource` + `EventFilterConfig`; `evaluator/evaluate.py` (metrics.json); CLI `collect --synthetic` і `evaluate`; сувора атрибуція хоста `source_host_accuracy`; ADR 0004, тести.
+- 2026-10-25 — аналізатор `rules` (алерти -> Finding), реєстр аналізаторів, CLI `analyze`; інтерфейс `Analyzer` отримує лише джерело і вікно (без маніфесту), тести.

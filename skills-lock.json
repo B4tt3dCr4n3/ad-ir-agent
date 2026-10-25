@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "skills": {
+    "environment-guide": {
+      "source": "https://gitlab.com/badsectorlabs/ludus-skills.git",
+      "sourceUrl": "https://gitlab.com/badsectorlabs/ludus-skills.git",
+      "sourceType": "gitlab",
+      "skillPath": "skills/environment-guide/SKILL.md",
+      "computedHash": "aca8ceb1c18955a52d1e257a8c2bb9338fb9de1b0b866852c0d8dc824aa425d5"
+    },
+    "ludus-cli": {
+      "source": "https://gitlab.com/badsectorlabs/ludus-skills.git",
+      "sourceUrl": "https://gitlab.com/badsectorlabs/ludus-skills.git",
+      "sourceType": "gitlab",
+      "skillPath": "skills/ludus-cli/SKILL.md",
+      "computedHash": "5158e130081ffa410782761e675568240c00cf80845a91ca30a96da3804fcf6b"
+    },
+    "range-config": {
+      "source": "https://gitlab.com/badsectorlabs/ludus-skills.git",
+      "sourceUrl": "https://gitlab.com/badsectorlabs/ludus-skills.git",
+      "sourceType": "gitlab",
+      "skillPath": "skills/range-config/SKILL.md",
+      "computedHash": "1b57cfd2c7d9ad9852c0c28e4983dde391aedbf703c2e274e81ce8705bbd4594"
+    },
+    "troubleshooting": {
+      "source": "https://gitlab.com/badsectorlabs/ludus-skills.git",
+      "sourceUrl": "https://gitlab.com/badsectorlabs/ludus-skills.git",
+      "sourceType": "gitlab",
+      "skillPath": "skills/troubleshooting/SKILL.md",
+      "computedHash": "bd20bbd79a7212cb1e8ac96f4620e58a3d5db065776de5aa0a3d877a4778fbd4"
+    }
+  }
+}

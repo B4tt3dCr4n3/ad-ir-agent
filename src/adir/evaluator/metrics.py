@@ -1,1 +1,91 @@
-"""Метрики виявлення та агрегація N повторів (середнє ± std)."""
+"""Метрики виявлення та агрегація N повторів (середнє ± std).
+
+Метрики одного прогону рахуються з MatchResult. Неспостережувані кроки
+(observable=False) не входять у recall і атрибуцію, але Finding, що їм
+відповідає, не вважається «вигаданим».
+"""
+
+from __future__ import annotations
+
+import statistics
+from collections import defaultdict
+from dataclasses import dataclass, fields
+
+from adir.evaluator.matching import MatchLevel, MatchResult
+
+
+@dataclass(frozen=True)
+class RunMetrics:
+    detection_rate: float | None  # Σ score / кількість спостережуваних кроків
+    strict_detection_rate: float | None  # лише повні збіги техніки
+    host_accuracy: float | None  # серед виявлених кроків
+    account_accuracy: float | None  # серед виявлених кроків з відомим акаунтом
+    precision: float | None  # частка не «вигаданих» Finding; None — Finding немає
+    false_positives: int  # кількість «вигаданих» Finding (на benign-вікні — усі Finding)
+    n_findings: int
+    per_technique: dict[str, float]  # technique_id -> середній score кроків цієї техніки
+
+
+def _ratio(num: float, den: int) -> float | None:
+    return num / den if den else None
+
+
+def compute_run_metrics(result: MatchResult) -> RunMetrics:
+    observable = [s for s in result.steps if s.step.observable]
+    detected = [s for s in observable if s.level is not None]
+    account_scored = [s for s in detected if s.account_correct is not None]
+
+    by_technique: dict[str, list[float]] = defaultdict(list)
+    for s in observable:
+        by_technique[s.step.technique_id].append(s.score)
+
+    n_findings = len(result.findings)
+    false_positives = sum(f.hallucinated for f in result.findings)
+
+    return RunMetrics(
+        detection_rate=_ratio(sum(s.score for s in observable), len(observable)),
+        strict_detection_rate=_ratio(
+            sum(s.level is MatchLevel.FULL for s in observable), len(observable)
+        ),
+        host_accuracy=_ratio(sum(bool(s.host_correct) for s in detected), len(detected)),
+        account_accuracy=_ratio(
+            sum(bool(s.account_correct) for s in account_scored), len(account_scored)
+        ),
+        precision=_ratio(n_findings - false_positives, n_findings),
+        false_positives=false_positives,
+        n_findings=n_findings,
+        per_technique={t: statistics.fmean(v) for t, v in sorted(by_technique.items())},
+    )
+
+
+@dataclass(frozen=True)
+class Summary:
+    mean: float | None
+    std: float | None  # вибіркове std; None, якщо значень менше двох
+    n: int  # кількість прогонів, де метрика визначена
+
+
+def summarize(values: list[float | None]) -> Summary:
+    present = [v for v in values if v is not None]
+    if not present:
+        return Summary(None, None, 0)
+    std = statistics.stdev(present) if len(present) > 1 else None
+    return Summary(statistics.fmean(present), std, len(present))
+
+
+@dataclass(frozen=True)
+class AggregateMetrics:
+    n_runs: int
+    metrics: dict[str, Summary]  # назва поля RunMetrics -> Summary
+    per_technique: dict[str, Summary]
+
+
+def aggregate(runs: list[RunMetrics]) -> AggregateMetrics:
+    """Агрегувати N повторів одного сценарію й аналізатора."""
+    scalar = [f.name for f in fields(RunMetrics) if f.name != "per_technique"]
+    techniques = sorted({t for r in runs for t in r.per_technique})
+    return AggregateMetrics(
+        n_runs=len(runs),
+        metrics={name: summarize([getattr(r, name) for r in runs]) for name in scalar},
+        per_technique={t: summarize([r.per_technique.get(t) for r in runs]) for t in techniques},
+    )

@@ -38,8 +38,9 @@ class GroundTruthStep(_Model):
 
     step_id: str
     technique_id: TechniqueId
-    host: str
-    account: str | None = None
+    host: str  # хост, де виконано крок (агент Caldera)
+    account: str | None = None  # акаунт, від якого виконано крок
+    target_host: str | None = None  # для віддалених технік (PsExec, DCSync) — хост-ціль
     start: AwareDatetime
     end: AwareDatetime
     # False для кроків без слідів у логах (напр. офлайн-крекінг) — не входять у знаменник recall

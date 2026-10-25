@@ -1,9 +1,9 @@
-# Правила зіставлення висновків з еталоном (docs/methodology.md, розділ «Зіставлення»).
+# Правила зіставлення висновків з еталоном (docs/methodology.md, розділ «Зіставлення»;
+# семантика — docs/decisions/0003-matching-semantics.md).
 # TODO(тиждень 1): зафіксувати значення до першого реального прогону; далі — лише через ADR.
 
-time_tolerance_minutes: 5        # ± допуск між Finding.timestamp і вікном кроку еталону
-partial_match_weight: 0.5        # зарахування збігу лише за батьківською технікою (TODO: зафіксувати)
+time_tolerance_minutes: 5        # Finding.timestamp у [step.start − допуск, step.end + допуск]
+partial_match_weight: 0.5        # зарахування часткового збігу техніки (TODO: зафіксувати)
+partial_match_siblings: false    # чи вважати частковим збігом сусідню підтехніку (T1558.004 замість .003)
 attribution:
-  score_host: true               # хост і акаунт зараховуються окремо
-  score_account: true
-# Finding без відповідного кроку еталону в межах допуску вважається «вигаданим»
+  accept_target_host: true       # хост зараховується, якщо збігся з host АБО target_host кроку

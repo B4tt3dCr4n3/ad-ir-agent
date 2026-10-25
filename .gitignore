@@ -218,3 +218,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- adir (проєкт) ---
+# Артефакти прогонів містять реальні логи лабораторії — ніколи не комітити
+runs/
+results/
+!tests/fixtures/

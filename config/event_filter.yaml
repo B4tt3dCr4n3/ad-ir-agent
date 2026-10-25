@@ -1,0 +1,15 @@
+# Фільтр подій перед аналізаторами (docs/methodology.md, розділ «Фільтрація»).
+# ІНВАРІАНТ: лише загальні ознаки — без знання цільового акаунта атаки.
+
+window_buffer_minutes: 2         # рівень 1: [start − buffer, end + buffer]; TODO: зафіксувати
+
+# Рівень 2: білий список event.code за каналом (номери Sysmon і Security перетинаються)
+allow:
+  Security: ["4624", "4625", "4656", "4662", "4697", "4768", "4769"]
+  System: ["7045"]
+  Microsoft-Windows-Sysmon/Operational: ["1", "10"]
+
+# Рівень 3 (опційно): фоновий шум
+noise:
+  deduplicate: false
+  ignore_accounts: []            # службові акаунти (загальні, напр. машинні $-акаунти) — уточнити

@@ -8,11 +8,10 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
-
-from pydantic import BaseModel, ConfigDict, Field
+from datetime import datetime
 
 from adir.analyzers.attack_context import ATTACK_TECHNIQUES, describe
+from adir.analyzers.llm_output import FindingsOutput, to_findings
 from adir.collector.source import EventSource
 from adir.llm.base import LLMClient
 from adir.schemas import Event, Finding
@@ -36,24 +35,8 @@ event_id подій-доказів. Не вигадуй технік, яких �
 підозрілого — поверни порожній список."""
 
 
-class RawFinding(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    technique_id: str
-    timestamp: str
-    host: str | None = None
-    account: str | None = None
-    summary: str = ""
-    evidence_event_ids: list[str] = Field(default_factory=list)
-
-
-class SinglePassOutput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    findings: list[RawFinding] = Field(default_factory=list)
-
-
-def _event_payload(event: Event) -> dict:
+def event_payload(event: Event) -> dict:
+    """Нормалізована подія для передачі моделі (спільне для single_pass і agent)."""
     return {
         "event_id": event.event_id,
         "timestamp": event.timestamp.isoformat(),
@@ -65,14 +48,6 @@ def _event_payload(event: Event) -> dict:
     }
 
 
-def _parse_timestamp(value: str) -> datetime | None:
-    try:
-        ts = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    return ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts
-
-
 class SinglePassAnalyzer:
     name = "single_pass"
     deterministic = False
@@ -81,34 +56,11 @@ class SinglePassAnalyzer:
         self._llm = llm
 
     def _build_data(self, events: list[Event]) -> str:
-        payload = [_event_payload(e) for e in events]
+        payload = [event_payload(e) for e in events]
         return "<events>\n" + json.dumps(payload, ensure_ascii=False) + "\n</events>"
 
     def analyze(self, source: EventSource, start: datetime, end: datetime) -> list[Finding]:
         events = sorted(source.events(start, end), key=lambda e: e.timestamp)
         system = SYSTEM.format(techniques=describe(sorted(ATTACK_TECHNIQUES)))
-        result = self._llm.structured(
-            system, self._build_data(events), SinglePassOutput, MAX_TOKENS
-        )
-
-        findings = []
-        for raw in result.data.findings:
-            ts = _parse_timestamp(raw.timestamp)
-            if ts is None:
-                continue
-            try:
-                findings.append(
-                    Finding(
-                        analyzer=self.name,
-                        technique_id=raw.technique_id,
-                        timestamp=ts,
-                        host=raw.host,
-                        account=raw.account,
-                        summary=raw.summary,
-                        evidence_event_ids=raw.evidence_event_ids,
-                    )
-                )
-            except ValueError:
-                # Невалідний technique_id від моделі — пропускаємо, щоб не впасти
-                continue
-        return findings
+        result = self._llm.structured(system, self._build_data(events), FindingsOutput, MAX_TOKENS)
+        return to_findings(self.name, result.data.findings)

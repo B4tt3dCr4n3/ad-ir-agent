@@ -14,6 +14,7 @@ from adir.collector.snapshot import (
     read_manifest,
     write_findings,
     write_ground_truth,
+    write_journal,
     write_manifest,
     write_snapshot,
 )
@@ -99,6 +100,9 @@ def analyze(
         except FileExistsError as exc:
             typer.echo(f"{exc}; висновки не перезаписуються.", err=True)
             raise typer.Exit(code=1) from exc
+        run = getattr(impl, "last_run", None)
+        if run is not None:
+            write_journal(run_dir, analyzer, rep, run.journal())
         typer.echo(f"{analyzer} rep{rep:02d}: {len(findings)} висновків -> {path}")
 
 

@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
 from adir.analyzers import build_analyzer
-from adir.analyzers.single_pass import RawFinding, SinglePassAnalyzer, SinglePassOutput
+from adir.analyzers.llm_output import FindingsOutput, RawFinding
+from adir.analyzers.single_pass import SinglePassAnalyzer
 from adir.llm.fake import FakeLLM
 from adir.schemas import Event
 
@@ -40,7 +41,7 @@ def run(responder, events):
 
 def test_maps_output_to_findings():
     def responder(data):
-        return SinglePassOutput(
+        return FindingsOutput(
             findings=[
                 RawFinding(
                     technique_id="T1558.003",
@@ -62,8 +63,8 @@ def test_maps_output_to_findings():
 
 
 def test_events_are_in_data_not_system_and_no_ground_truth():
-    _, _ = run(lambda d: SinglePassOutput(findings=[]), [ev(1, ServiceName="svc_sql")])
-    llm = FakeLLM(responder=lambda d: SinglePassOutput(findings=[]))
+    _, _ = run(lambda d: FindingsOutput(findings=[]), [ev(1, ServiceName="svc_sql")])
+    llm = FakeLLM(responder=lambda d: FindingsOutput(findings=[]))
     SinglePassAnalyzer(llm).analyze(
         ListSource([ev(1, ServiceName="svc_sql")]), T0, T0 + timedelta(hours=1)
     )
@@ -78,7 +79,7 @@ def test_events_are_in_data_not_system_and_no_ground_truth():
 
 def test_invalid_technique_and_timestamp_skipped():
     def responder(data):
-        return SinglePassOutput(
+        return FindingsOutput(
             findings=[
                 RawFinding(technique_id="not-a-technique", timestamp="2026-10-25T12:00:00+00:00"),
                 RawFinding(technique_id="T1003.001", timestamp="not-a-date"),
@@ -93,7 +94,7 @@ def test_invalid_technique_and_timestamp_skipped():
 
 def test_naive_timestamp_assumed_utc():
     def responder(data):
-        return SinglePassOutput(
+        return FindingsOutput(
             findings=[
                 RawFinding(technique_id="T1003.001", timestamp="2026-10-25T12:00:05"),
             ]

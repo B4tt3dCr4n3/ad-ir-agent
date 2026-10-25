@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
-from adir.llm.base import LLMResult, T, Usage
+from typing import Any
+
+from adir.llm.base import ConverseResult, LLMResult, Msg, T, ToolSpec, ToolUse, Usage
 
 
 class AnthropicLLM:
@@ -32,12 +34,65 @@ class AnthropicLLM:
             messages=[{"role": "user", "content": data}],
             output_config={"format": {"type": "json_schema", "schema": schema.model_json_schema()}},
         )
-        if response.stop_reason == "refusal":
-            details = getattr(response, "stop_details", None)
-            raise RuntimeError(f"модель відмовила: {getattr(details, 'category', None)}")
+        self._check_refusal(response)
         text = "".join(block.text for block in response.content if block.type == "text")
         return LLMResult(
             data=schema.model_validate_json(text),
             model=response.model,
             usage=Usage(response.usage.input_tokens, response.usage.output_tokens),
         )
+
+    def converse(
+        self, system: str, messages: list[Msg], tools: list[ToolSpec], max_tokens: int
+    ) -> ConverseResult:
+        response = self._client().messages.create(
+            model=self.model,
+            max_tokens=max_tokens,
+            system=system,
+            messages=[_to_api_message(m) for m in messages],
+            tools=[
+                {"name": t.name, "description": t.description, "input_schema": t.input_schema}
+                for t in tools
+            ],
+        )
+        self._check_refusal(response)
+        text = "".join(b.text for b in response.content if b.type == "text")
+        tool_uses = [
+            ToolUse(id=b.id, name=b.name, input=dict(b.input))
+            for b in response.content
+            if b.type == "tool_use"
+        ]
+        return ConverseResult(
+            text=text,
+            tool_uses=tool_uses,
+            stop_reason=response.stop_reason or "",
+            model=response.model,
+            usage=Usage(response.usage.input_tokens, response.usage.output_tokens),
+        )
+
+    @staticmethod
+    def _check_refusal(response) -> None:
+        if response.stop_reason == "refusal":
+            details = getattr(response, "stop_details", None)
+            raise RuntimeError(f"модель відмовила: {getattr(details, 'category', None)}")
+
+
+def _to_api_message(msg: Msg) -> dict[str, Any]:
+    if msg.role == "assistant":
+        content: list[dict[str, Any]] = []
+        if msg.text:
+            content.append({"type": "text", "text": msg.text})
+        content += [
+            {"type": "tool_use", "id": tu.id, "name": tu.name, "input": tu.input}
+            for tu in msg.tool_uses
+        ]
+        return {"role": "assistant", "content": content}
+    if msg.role == "tool_results":
+        return {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": tid, "content": body}
+                for tid, body in msg.tool_results
+            ],
+        }
+    return {"role": "user", "content": [{"type": "text", "text": msg.text}]}

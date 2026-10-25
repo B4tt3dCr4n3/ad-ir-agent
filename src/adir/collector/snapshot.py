@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -81,6 +82,15 @@ def write_findings(run_dir: Path, analyzer: str, repeat: int, findings: list[Fin
         raise ValueError(f"некоректна назва аналізатора: {analyzer!r}")
     path = run_dir / FINDINGS_DIR / analyzer / f"rep{repeat:02d}.json"
     _write_new(path, _findings.dump_json(findings, indent=2).decode())
+    return path
+
+
+def write_journal(run_dir: Path, analyzer: str, repeat: int, journal: list[dict]) -> Path:
+    """Журнал кроків агента поруч із висновками повтору (діагностичний артефакт)."""
+    if not _ANALYZER_RE.match(analyzer):
+        raise ValueError(f"некоректна назва аналізатора: {analyzer!r}")
+    path = run_dir / FINDINGS_DIR / analyzer / f"rep{repeat:02d}.journal.json"
+    _write_new(path, json.dumps(journal, indent=2, ensure_ascii=False))
     return path
 
 

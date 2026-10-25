@@ -7,3 +7,4 @@
 - 2026-10-25 — collector: розкладка теки прогону (`collector/snapshot.py`), `FileSource`, фільтр подій `FilteredSource` + `EventFilterConfig`; `evaluator/evaluate.py` (metrics.json); CLI `collect --synthetic` і `evaluate`; сувора атрибуція хоста `source_host_accuracy`; ADR 0004, тести.
 - 2026-10-25 — аналізатор `rules` (алерти -> Finding), реєстр аналізаторів, CLI `analyze`; інтерфейс `Analyzer` отримує лише джерело і вікно (без маніфесту), тести.
 - 2026-10-25 — адаптер `llm/` (Anthropic через SDK, структурований вивід за схемою, облік токенів/моделі; `FakeLLM` для тестів); аналізатор `single_pass` (дані відокремлені від інструкцій, лише загальні описи ATT&CK у `attack_context.py`); реєстр `build_analyzer`; CLI `analyze --analyzer single_pass`; тести офлайн.
+- 2026-10-25 — зафіксовано ANTHROPIC_MODEL=claude-sonnet-5-5; фікс схеми структурованого виводу (extra="forbid" → additionalProperties:false, вимога Anthropic API); наскрізна перевірка single_pass наживо.

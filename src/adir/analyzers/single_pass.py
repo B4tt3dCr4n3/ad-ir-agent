@@ -37,7 +37,7 @@ event_id подій-доказів. Не вигадуй технік, яких �
 
 
 class RawFinding(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     technique_id: str
     timestamp: str
@@ -48,7 +48,7 @@ class RawFinding(BaseModel):
 
 
 class SinglePassOutput(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     findings: list[RawFinding] = Field(default_factory=list)
 

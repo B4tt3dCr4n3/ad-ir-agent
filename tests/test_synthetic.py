@@ -78,3 +78,5 @@ def test_alerts_as_findings_end_to_end():
     m = compute_run_metrics(match(run.steps, findings, CFG))
     assert m.detection_rate == 1.0
     assert m.host_accuracy == 1.0 and m.precision == 1.0
+    # Алерт PsExec — на хості-цілі, тож сувора атрибуція зараховує лише LSASS
+    assert m.source_host_accuracy == 0.5

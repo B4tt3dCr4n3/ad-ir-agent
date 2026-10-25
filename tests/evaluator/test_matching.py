@@ -94,6 +94,7 @@ def test_target_host_accepted_by_config():
     s = step("T1003.006", host="srv01", target_host="dc01")
     f = finding("T1003.006", host="DC01.corp.local")
     assert match([s], [f], CFG).steps[0].host_correct is True
+    assert match([s], [f], CFG).steps[0].source_host_correct is False
     strict = MatchingConfig.model_validate(
         {**CFG.model_dump(), "attribution": {"accept_target_host": False}}
     )

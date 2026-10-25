@@ -21,3 +21,5 @@ uv run ruff check .
 ## Конвеєр
 
 `run-attack` → `collect` (заморожений знімок у `runs/<id>/`) → `analyze` → `evaluate` → `report`.
+
+Без лабораторії: `uv run adir collect runs/demo --synthetic dcsync` створює синтетичний прогін (сценарії: kerberoasting, asrep_roasting, lsass_psexec, dcsync, benign).

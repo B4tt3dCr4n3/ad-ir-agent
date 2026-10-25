@@ -57,6 +57,7 @@ class StepResult:
     finding: Finding | None  # найкращий відповідний Finding
     score: float
     host_correct: bool | None  # None — кроку не виявлено
+    source_host_correct: bool | None  # сувора атрибуція: лише хост-джерело (step.host)
     account_correct: bool | None  # None — не виявлено або акаунт в еталоні невідомий
 
 
@@ -108,11 +109,11 @@ def finding_matches_step(
     return technique_match(finding.technique_id, step.technique_id, config)
 
 
-def _host_correct(finding: Finding, step: GroundTruthStep, config: MatchingConfig) -> bool:
+def _host_correct(finding: Finding, step: GroundTruthStep, accept_target_host: bool) -> bool:
     if finding.host is None:
         return False
     accepted = {step.host}
-    if config.attribution.accept_target_host and step.target_host:
+    if accept_target_host and step.target_host:
         accepted.add(step.target_host)
     return normalize_host(finding.host) in {normalize_host(h) for h in accepted}
 
@@ -142,7 +143,7 @@ def match(
     for i, step in enumerate(steps):
         candidates = [(lvl, findings[j]) for (si, j), lvl in levels.items() if si == i]
         if not candidates:
-            step_results.append(StepResult(step, None, None, 0.0, None, None))
+            step_results.append(StepResult(step, None, None, 0.0, None, None, None))
             continue
         level, best = min(candidates, key=lambda c: (-_LEVEL_RANK[c[0]], c[1].timestamp))
         score = 1.0 if level is MatchLevel.FULL else config.partial_match_weight
@@ -152,7 +153,8 @@ def match(
                 level=level,
                 finding=best,
                 score=score,
-                host_correct=_host_correct(best, step, config),
+                host_correct=_host_correct(best, step, config.attribution.accept_target_host),
+                source_host_correct=_host_correct(best, step, accept_target_host=False),
                 account_correct=_account_correct(best, step),
             )
         )

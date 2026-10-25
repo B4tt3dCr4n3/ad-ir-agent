@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
+
+from adir.collector.snapshot import write_ground_truth, write_manifest, write_snapshot
+from adir.evaluator.evaluate import evaluate_run, write_metrics
+from adir.evaluator.matching import MatchingConfig
+from adir.evaluator.metrics import Summary
+from adir.synthetic.generator import SCENARIOS, generate_run
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -29,9 +36,36 @@ def run_attack(
 
 
 @app.command()
-def collect(run_dir: RunDir) -> None:
+def collect(
+    run_dir: RunDir,
+    synthetic: Annotated[
+        str | None,
+        typer.Option(help="Замість Elastic згенерувати синтетичний прогін цього сценарію"),
+    ] = None,
+    seed: Annotated[int, typer.Option(help="Seed синтетики")] = 0,
+    start: Annotated[datetime, typer.Option(help="Початок синтетичного вікна (UTC)")] = datetime(
+        2026, 1, 1, 12, 0
+    ),
+) -> None:
     """Вивантажити події й алерти з Elastic у заморожений знімок прогону."""
-    _not_implemented("collect")
+    if synthetic is None:
+        typer.echo("Вивантаження з Elastic ще не реалізовано (потребує лабораторії).", err=True)
+        raise typer.Exit(code=1)
+    if synthetic not in SCENARIOS:
+        raise typer.BadParameter(f"невідомий сценарій; доступні: {', '.join(SCENARIOS)}")
+
+    run = generate_run(synthetic, start.replace(tzinfo=start.tzinfo or UTC), seed=seed)
+    try:
+        write_manifest(run_dir, run.manifest)
+        write_ground_truth(run_dir, run.steps)
+        write_snapshot(run_dir, run.events, run.alerts)
+    except FileExistsError as exc:
+        typer.echo(f"{exc}; заморожений знімок не перезаписується.", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"{run_dir}: {len(run.steps)} кроків еталону, {len(run.events)} подій, "
+        f"{len(run.alerts)} алертів"
+    )
 
 
 @app.command()
@@ -44,10 +78,29 @@ def analyze(
     _not_implemented("analyze")
 
 
+def _fmt(summary: Summary) -> str:
+    if summary.mean is None:
+        return "—"
+    std = f" ± {summary.std:.2f}" if summary.std is not None else ""
+    return f"{summary.mean:.2f}{std}"
+
+
 @app.command()
 def evaluate(run_dir: RunDir) -> None:
     """Зіставити висновки аналізаторів з еталоном і порахувати метрики."""
-    _not_implemented("evaluate")
+    config = MatchingConfig.load()
+    evaluations = evaluate_run(run_dir, config)
+    if not evaluations:
+        typer.echo(f"У {run_dir} немає висновків аналізаторів (findings/).", err=True)
+        raise typer.Exit(code=1)
+    path = write_metrics(run_dir, evaluations, config)
+
+    columns = ("detection_rate", "strict_detection_rate", "precision", "false_positives")
+    typer.echo(f"{'analyzer':<12} {'N':>3}  " + "  ".join(f"{c:>21}" for c in columns))
+    for name, ev in evaluations.items():
+        cells = "  ".join(f"{_fmt(ev.aggregate.metrics[c]):>21}" for c in columns)
+        typer.echo(f"{name:<12} {ev.aggregate.n_runs:>3}  {cells}")
+    typer.echo(f"Метрики: {path}")
 
 
 @app.command()

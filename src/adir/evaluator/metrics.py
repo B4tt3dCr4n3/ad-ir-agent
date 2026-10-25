@@ -18,7 +18,8 @@ from adir.evaluator.matching import MatchLevel, MatchResult
 class RunMetrics:
     detection_rate: float | None  # Σ score / кількість спостережуваних кроків
     strict_detection_rate: float | None  # лише повні збіги техніки
-    host_accuracy: float | None  # серед виявлених кроків
+    host_accuracy: float | None  # серед виявлених кроків (джерело або ціль — за конфігом)
+    source_host_accuracy: float | None  # сувора: лише хост-джерело
     account_accuracy: float | None  # серед виявлених кроків з відомим акаунтом
     precision: float | None  # частка не «вигаданих» Finding; None — Finding немає
     false_positives: int  # кількість «вигаданих» Finding (на benign-вікні — усі Finding)
@@ -48,6 +49,9 @@ def compute_run_metrics(result: MatchResult) -> RunMetrics:
             sum(s.level is MatchLevel.FULL for s in observable), len(observable)
         ),
         host_accuracy=_ratio(sum(bool(s.host_correct) for s in detected), len(detected)),
+        source_host_accuracy=_ratio(
+            sum(bool(s.source_host_correct) for s in detected), len(detected)
+        ),
         account_accuracy=_ratio(
             sum(bool(s.account_correct) for s in account_scored), len(account_scored)
         ),

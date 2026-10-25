@@ -22,6 +22,7 @@ from adir.collector.source import FileSource
 from adir.evaluator.evaluate import evaluate_run, write_metrics
 from adir.evaluator.matching import MatchingConfig
 from adir.evaluator.metrics import Summary
+from adir.evaluator.report import write_report
 from adir.llm import get_llm
 from adir.synthetic.generator import SCENARIOS, generate_run
 
@@ -134,9 +135,11 @@ def evaluate(run_dir: RunDir) -> None:
 @app.command()
 def report(
     runs: Annotated[list[Path], typer.Argument(help="Теки прогонів для звіту")],
+    output: Annotated[Path, typer.Option(help="Куди записати HTML")] = Path("report.html"),
 ) -> None:
     """Згенерувати HTML-звіт."""
-    _not_implemented("report")
+    path = write_report(runs, output)
+    typer.echo(f"Звіт: {path}")
 
 
 if __name__ == "__main__":

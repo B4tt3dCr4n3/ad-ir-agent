@@ -1,1 +1,109 @@
-"""Генерація HTML-звіту."""
+"""Генерація HTML-звіту з metrics.json кількох прогонів.
+
+Звіт зіставляє аналізатори (rules / single_pass / agent) за прогонами й
+техніками. Самодостатній HTML (стилі вбудовані, без зовнішніх CDN) — артефакт
+для записки.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+from adir.collector.snapshot import METRICS
+
+TEMPLATES_DIR = Path(__file__).parent / "templates"
+
+# Порядок аналізаторів у таблицях: baseline -> LLM
+ANALYZER_ORDER = ("rules", "single_pass", "agent")
+
+# Метрики для таблиці прогону: (ключ у metrics, підпис, True якщо «частка» 0..1)
+METRIC_ROWS = (
+    ("detection_rate", "Detection rate (з частковими)", True),
+    ("strict_detection_rate", "Strict detection (повні збіги)", True),
+    ("precision", "Precision", True),
+    ("false_positives", "Хибні спрацювання", False),
+    ("n_findings", "Усього висновків", False),
+    ("host_accuracy", "Атрибуція хоста", True),
+    ("source_host_accuracy", "Атрибуція хоста (сувора)", True),
+    ("account_accuracy", "Атрибуція акаунта", True),
+)
+
+# Класифікація сценаріїв за контрастом покриття (косметична, для записки)
+SCENARIO_KIND = {
+    "kerberoasting": "прогалина",
+    "asrep_roasting": "прогалина",
+    "lsass_psexec": "покрито",
+    "dcsync": "покрито",
+    "benign": "фон (без атак)",
+}
+
+
+def _fmt(summary: dict | None, ratio: bool) -> str:
+    if not summary or summary.get("mean") is None:
+        return "—"
+    mean = summary["mean"]
+    std = summary.get("std")
+    body = f"{mean:.2f}" if ratio else (f"{mean:.0f}" if std is None else f"{mean:.1f}")
+    if std is not None:
+        body += f" ± {std:.2f}"
+    return body
+
+
+def _run_context(metrics: dict) -> dict:
+    analyzers = [a for a in ANALYZER_ORDER if a in metrics["analyzers"]]
+    aggs = {a: metrics["analyzers"][a]["aggregate"] for a in analyzers}
+
+    rows = []
+    for key, label, ratio in METRIC_ROWS:
+        rows.append(
+            {"label": label, "cells": [_fmt(aggs[a]["metrics"].get(key), ratio) for a in analyzers]}
+        )
+
+    techniques = sorted({t for a in analyzers for t in aggs[a]["per_technique"]})
+    tech_rows = [
+        {"tid": t, "cells": [_fmt(aggs[a]["per_technique"].get(t), True) for a in analyzers]}
+        for t in techniques
+    ]
+
+    n_runs = max((aggs[a]["n_runs"] for a in analyzers), default=0)
+    return {
+        "run_id": metrics["run_id"],
+        "scenario": metrics["scenario"],
+        "kind": SCENARIO_KIND.get(metrics["scenario"], "—"),
+        "n_runs": n_runs,
+        "analyzers": analyzers,
+        "rows": rows,
+        "technique_rows": tech_rows,
+    }
+
+
+def build_report(run_dirs: list[Path]) -> str:
+    runs = []
+    matching_config = None
+    for run_dir in run_dirs:
+        path = run_dir / METRICS
+        if not path.exists():
+            continue
+        metrics = json.loads(path.read_text(encoding="utf-8"))
+        matching_config = matching_config or metrics.get("matching_config")
+        runs.append(_run_context(metrics))
+
+    env = Environment(
+        loader=FileSystemLoader(str(TEMPLATES_DIR)),
+        autoescape=select_autoescape(["html", "j2"]),
+    )
+    template = env.get_template("report.html.j2")
+    return template.render(
+        generated=datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
+        runs=runs,
+        matching_config=matching_config,
+    )
+
+
+def write_report(run_dirs: list[Path], output: Path) -> Path:
+    output.write_text(build_report(run_dirs), encoding="utf-8")
+    return output

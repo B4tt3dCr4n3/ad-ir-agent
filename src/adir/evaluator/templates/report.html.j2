@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>adir — звіт порівняльної оцінки</title>
+<style>
+  :root { --fg:#1a1a2e; --muted:#6b7280; --line:#e5e7eb; --head:#f3f4f6;
+          --gap:#b91c1c; --covered:#047857; --benign:#6b7280; --accent:#3730a3; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg);
+         margin: 0; padding: 24px; line-height: 1.45; background:#fafafa; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 28px 0 8px; }
+  .sub { color: var(--muted); font-size: .9rem; margin: 0 0 20px; }
+  .run { background:#fff; border:1px solid var(--line); border-radius:10px;
+         padding:16px 18px; margin: 0 0 18px; }
+  .run-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  .tag { font-size:.72rem; font-weight:600; padding:2px 8px; border-radius:999px; color:#fff; }
+  .tag.прогалина { background: var(--gap); }
+  .tag.покрито { background: var(--covered); }
+  .tag.фон { background: var(--benign); }
+  .meta { color: var(--muted); font-size:.82rem; }
+  table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size:.9rem; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  th { background: var(--head); font-weight:600; }
+  td.metric { color: var(--muted); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tech { font-family: ui-monospace, monospace; }
+  footer { color: var(--muted); font-size:.8rem; margin-top: 28px; }
+  code { background:#f3f4f6; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+  <h1>Порівняльна оцінка виявлення атак на Active Directory</h1>
+  <p class="sub">Згенеровано: {{ generated }}
+    {%- if matching_config %} · допуск за часом ±{{ matching_config.time_tolerance_minutes }} хв
+    · вага часткового збігу {{ matching_config.partial_match_weight }}{% endif %}</p>
+
+  {% if not runs %}
+    <p>Немає прогонів з <code>metrics.json</code>.</p>
+  {% endif %}
+
+  {% for run in runs %}
+  <section class="run">
+    <div class="run-head">
+      <h2>{{ run.scenario }}</h2>
+      <span class="tag {{ run.kind.split(' ')[0] }}">{{ run.kind }}</span>
+      <span class="meta">прогонів: {{ run.n_runs }} · <code>{{ run.run_id }}</code></span>
+    </div>
+
+    <table>
+      <thead>
+        <tr><th>Метрика</th>{% for a in run.analyzers %}<th class="num">{{ a }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in run.rows %}
+        <tr>
+          <td class="metric">{{ row.label }}</td>
+          {% for cell in row.cells %}<td class="num">{{ cell }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if run.technique_rows %}
+    <table>
+      <thead>
+        <tr><th>Техніка (detection)</th>{% for a in run.analyzers %}<th class="num">{{ a }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in run.technique_rows %}
+        <tr>
+          <td class="tech">{{ row.tid }}</td>
+          {% for cell in row.cells %}<td class="num">{{ cell }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  <footer>
+    Значення — середнє ± стандартне відхилення за N прогонами. «—» — метрика не визначена
+    (напр. detection на фоновому вікні без атак). Порядок стовпців: baseline (rules) → LLM.
+  </footer>
+</body>
+</html>

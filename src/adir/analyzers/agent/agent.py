@@ -17,7 +17,7 @@ from adir.collector.source import EventSource
 from adir.llm.base import LLMClient, Msg, ToolUse
 from adir.schemas import Finding
 
-MAX_STEPS = 10
+MAX_STEPS = 15  # ліміт кроків агента (methodology.md, захист від prompt injection)
 MAX_TOKENS = 4000
 
 SYSTEM = """Ти аналітик SOC, що розслідує одне вікно подій Windows (Security, System, \

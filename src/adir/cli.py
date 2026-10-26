@@ -11,6 +11,8 @@ import typer
 from adir.analyzers import ANALYZER_NAMES, NEEDS_LLM, build_analyzer
 from adir.collector.filter import EventFilterConfig, FilteredSource
 from adir.collector.snapshot import (
+    GROUND_TRUTH,
+    MANIFEST,
     read_manifest,
     write_findings,
     write_ground_truth,
@@ -24,6 +26,7 @@ from adir.evaluator.matching import MatchingConfig
 from adir.evaluator.metrics import Summary
 from adir.evaluator.report import write_report
 from adir.llm import get_llm
+from adir.schemas import RunManifest
 from adir.synthetic.generator import SCENARIOS, generate_run
 
 app = typer.Typer(
@@ -52,21 +55,31 @@ def collect(
     run_dir: RunDir,
     synthetic: Annotated[
         str | None,
-        typer.Option(help="Замість Elastic згенерувати синтетичний прогін цього сценарію"),
+        typer.Option(help="Згенерувати синтетичний прогін цього сценарію (замість Elastic)"),
     ] = None,
     seed: Annotated[int, typer.Option(help="Seed синтетики")] = 0,
     start: Annotated[datetime, typer.Option(help="Початок синтетичного вікна (UTC)")] = datetime(
         2026, 1, 1, 12, 0
     ),
+    win_start: Annotated[
+        datetime | None, typer.Option(help="Elastic: початок вікна прогону (UTC)")
+    ] = None,
+    win_end: Annotated[
+        datetime | None, typer.Option(help="Elastic: кінець вікна прогону (UTC)")
+    ] = None,
+    scenario: Annotated[str, typer.Option(help="Elastic: назва сценарію для маніфесту")] = "benign",
 ) -> None:
-    """Вивантажити події й алерти з Elastic у заморожений знімок прогону."""
-    if synthetic is None:
-        typer.echo("Вивантаження з Elastic ще не реалізовано (потребує лабораторії).", err=True)
-        raise typer.Exit(code=1)
-    if synthetic not in SCENARIOS:
-        raise typer.BadParameter(f"невідомий сценарій; доступні: {', '.join(SCENARIOS)}")
+    """Вивантажити події й алерти у заморожений знімок прогону (Elastic або синтетика)."""
+    if synthetic is not None:
+        _collect_synthetic(run_dir, synthetic, seed, start)
+    else:
+        _collect_elastic(run_dir, win_start, win_end, scenario)
 
-    run = generate_run(synthetic, start.replace(tzinfo=start.tzinfo or UTC), seed=seed)
+
+def _collect_synthetic(run_dir: Path, scenario: str, seed: int, start: datetime) -> None:
+    if scenario not in SCENARIOS:
+        raise typer.BadParameter(f"невідомий сценарій; доступні: {', '.join(SCENARIOS)}")
+    run = generate_run(scenario, start.replace(tzinfo=start.tzinfo or UTC), seed=seed)
     try:
         write_manifest(run_dir, run.manifest)
         write_ground_truth(run_dir, run.steps)
@@ -78,6 +91,42 @@ def collect(
         f"{run_dir}: {len(run.steps)} кроків еталону, {len(run.events)} подій, "
         f"{len(run.alerts)} алертів"
     )
+
+
+def _collect_elastic(
+    run_dir: Path, win_start: datetime | None, win_end: datetime | None, scenario: str
+) -> None:
+    from adir.collector.elastic import ElasticSource
+
+    # вікно: з наявного маніфесту (якщо orchestrator уже його записав) або з опцій
+    if (run_dir / MANIFEST).exists():
+        manifest = read_manifest(run_dir)
+    else:
+        if win_start is None or win_end is None:
+            raise typer.BadParameter(
+                "для Elastic без наявного маніфесту задай --win-start і --win-end"
+            )
+        manifest = RunManifest(
+            run_id=run_dir.name,
+            scenario=scenario,
+            window_start=win_start.replace(tzinfo=win_start.tzinfo or UTC),
+            window_end=win_end.replace(tzinfo=win_end.tzinfo or UTC),
+            created_at=datetime.now(UTC),
+            tool_versions={"source": "elastic"},
+        )
+        write_manifest(run_dir, manifest)
+        if not (run_dir / GROUND_TRUTH).exists():
+            write_ground_truth(run_dir, [])  # реальний еталон пише orchestrator
+
+    source = ElasticSource.from_env()
+    events = list(source.events(manifest.window_start, manifest.window_end))
+    alerts = list(source.alerts(manifest.window_start, manifest.window_end))
+    try:
+        write_snapshot(run_dir, events, alerts)
+    except FileExistsError as exc:
+        typer.echo(f"{exc}; заморожений знімок не перезаписується.", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"{run_dir}: {len(events)} подій, {len(alerts)} алертів з Elastic")
 
 
 @app.command()

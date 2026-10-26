@@ -7,9 +7,10 @@ from adir.cli import app
 runner = CliRunner()
 
 
-def test_collect_requires_lab_without_synthetic(tmp_path):
+def test_collect_elastic_needs_window_without_manifest(tmp_path):
+    # без --synthetic і без вікна/маніфесту — помилка параметрів (не йде в Elastic)
     result = runner.invoke(app, ["collect", str(tmp_path / "r")])
-    assert result.exit_code == 1
+    assert result.exit_code != 0
 
 
 def test_synthetic_collect_then_evaluate(tmp_path):

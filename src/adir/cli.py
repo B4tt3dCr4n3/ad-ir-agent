@@ -68,12 +68,18 @@ def collect(
         datetime | None, typer.Option(help="Elastic: кінець вікна прогону (UTC)")
     ] = None,
     scenario: Annotated[str, typer.Option(help="Elastic: назва сценарію для маніфесту")] = "benign",
+    max_clock_skew: Annotated[
+        float, typer.Option(help="Elastic: допустимий зсув годинника хоста, с")
+    ] = 60.0,
+    allow_clock_skew: Annotated[
+        bool, typer.Option(help="Elastic: продовжити попри зсув годинника (свідомо)")
+    ] = False,
 ) -> None:
     """Вивантажити події й алерти у заморожений знімок прогону (Elastic або синтетика)."""
     if synthetic is not None:
         _collect_synthetic(run_dir, synthetic, seed, start)
     else:
-        _collect_elastic(run_dir, win_start, win_end, scenario)
+        _collect_elastic(run_dir, win_start, win_end, scenario, max_clock_skew, allow_clock_skew)
 
 
 def _collect_synthetic(run_dir: Path, scenario: str, seed: int, start: datetime) -> None:
@@ -94,12 +100,18 @@ def _collect_synthetic(run_dir: Path, scenario: str, seed: int, start: datetime)
 
 
 def _collect_elastic(
-    run_dir: Path, win_start: datetime | None, win_end: datetime | None, scenario: str
+    run_dir: Path,
+    win_start: datetime | None,
+    win_end: datetime | None,
+    scenario: str,
+    max_clock_skew: float = 60.0,
+    allow_clock_skew: bool = False,
 ) -> None:
-    from adir.collector.elastic import ElasticSource
+    from adir.collector.elastic import ElasticSource, skewed_hosts
 
-    # вікно: з наявного маніфесту (якщо orchestrator уже його записав) або з опцій
-    if (run_dir / MANIFEST).exists():
+    # вікно: з наявного маніфесту (його писатиме orchestrator) або з опцій
+    existing = (run_dir / MANIFEST).exists()
+    if existing:
         manifest = read_manifest(run_dir)
     else:
         if win_start is None or win_end is None:
@@ -114,11 +126,31 @@ def _collect_elastic(
             created_at=datetime.now(UTC),
             tool_versions={"source": "elastic"},
         )
+
+    source = ElasticSource.from_env()
+
+    # годинники хостів мають збігатися з Elasticsearch, інакше вікно @timestamp
+    # не відповідатиме еталону (docs/decisions/0008)
+    skew = source.clock_skew(manifest.window_start, manifest.window_end)
+    bad = skewed_hosts(skew, max_clock_skew)
+    if not skew:
+        typer.echo("Попередження: у вікні немає даних для перевірки годинників.", err=True)
+    for host, sec in sorted(skew.items()):
+        mark = "  <-- понад допуск" if host in bad else ""
+        typer.echo(f"  годинник {host:<14} зсув {sec:+9.1f} с{mark}", err=True)
+    if bad and not allow_clock_skew:
+        typer.echo(
+            f"Зсув годинника понад {max_clock_skew:.0f} с на: {', '.join(sorted(bad))}. "
+            "Знімок не створено (див. --allow-clock-skew).",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    if not existing:
         write_manifest(run_dir, manifest)
         if not (run_dir / GROUND_TRUTH).exists():
             write_ground_truth(run_dir, [])  # реальний еталон пише orchestrator
 
-    source = ElasticSource.from_env()
     events = list(source.events(manifest.window_start, manifest.window_end))
     alerts = list(source.alerts(manifest.window_start, manifest.window_end))
     try:

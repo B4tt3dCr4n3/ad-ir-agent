@@ -133,3 +133,45 @@ class ElasticSource:
     def alerts(self, start: datetime, end: datetime) -> Iterator[Alert]:
         for hit in self._scan(self._alert_indices, "kibana.alert.original_time", start, end):
             yield hit_to_alert(hit)
+
+    def clock_skew(self, start: datetime, end: datetime) -> dict[str, float]:
+        """Зсув годинника кожного хоста, с: max(event.created) − max(event.ingested).
+
+        event.created ставить агент за годинником VM, event.ingested — Elasticsearch
+        за своїм. Вікно відбирається за event.ingested: при зсуві пошук за
+        @timestamp якраз нічого не знаходить.
+        """
+        resp = self._client.search(
+            index=self._event_indices,
+            size=0,
+            ignore_unavailable=True,
+            allow_no_indices=True,
+            query={"range": {"event.ingested": {"gte": start.isoformat(), "lte": end.isoformat()}}},
+            aggs={
+                "hosts": {
+                    "terms": {"field": "host.name", "size": 100},
+                    "aggs": {
+                        "created": {"max": {"field": "event.created"}},
+                        "ingested": {"max": {"field": "event.ingested"}},
+                    },
+                }
+            },
+        )
+        return skew_from_buckets(resp["aggregations"]["hosts"]["buckets"])
+
+
+def skew_from_buckets(buckets: list[dict]) -> dict[str, float]:
+    """terms-бакети з max(created)/max(ingested) (мс) -> {host: зсув, с}."""
+    skew = {}
+    for b in buckets:
+        created = b.get("created", {}).get("value")
+        ingested = b.get("ingested", {}).get("value")
+        if created is None or ingested is None:
+            continue
+        skew[b["key"]] = (created - ingested) / 1000.0
+    return skew
+
+
+def skewed_hosts(skew: dict[str, float], max_seconds: float) -> dict[str, float]:
+    """Хости, у яких |зсув| перевищує допуск."""
+    return {h: s for h, s in skew.items() if abs(s) > max_seconds}

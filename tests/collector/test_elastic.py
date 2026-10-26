@@ -92,3 +92,21 @@ def test_hit_to_alert_nested_source_shape():
     a = hit_to_alert(hit)
     assert a.rule_name == "R" and a.rule_id == "u" and a.severity == "low"
     assert a.technique_ids == [] and a.rule_version is None
+
+
+def test_skew_from_buckets_and_threshold():
+    from adir.collector.elastic import skew_from_buckets, skewed_hosts
+
+    buckets = [
+        {
+            "key": "hoth",
+            "created": {"value": 1_000_000 + 6 * 3600 * 1000},
+            "ingested": {"value": 1_000_000},
+        },
+        {"key": "elastic", "created": {"value": 1_000_500}, "ingested": {"value": 1_000_000}},
+        {"key": "empty", "created": {"value": None}, "ingested": {"value": 1}},
+    ]
+    skew = skew_from_buckets(buckets)
+    assert skew == {"hoth": 21600.0, "elastic": 0.5}
+    assert skewed_hosts(skew, 60) == {"hoth": 21600.0}
+    assert skewed_hosts({"x": -120.0}, 60) == {"x": -120.0}

@@ -45,9 +45,23 @@ def _not_implemented(command: str) -> None:
 @app.command("run-attack")
 def run_attack(
     chain: Annotated[str, typer.Argument(help="Назва ланцюга з config/chains/")],
+    run_dir: RunDir,
+    snapshot: Annotated[
+        str | None, typer.Option(help="Назва снапшоту Ludus перед прогоном (для маніфесту)")
+    ] = None,
 ) -> None:
     """Запустити ланцюг атак через Caldera і записати еталон."""
-    _not_implemented("run-attack")
+    from adir.orchestrator.caldera import CalderaClient
+    from adir.orchestrator.chains import load_chain
+    from adir.orchestrator.run import run_chain
+
+    chain_def = load_chain(chain)
+    result = run_chain(chain_def, run_dir, CalderaClient.from_env(), snapshot=snapshot)
+    m = result.manifest
+    typer.echo(
+        f"{run_dir}: операція {result.operation_id}, {len(result.steps)} кроків еталону; "
+        f"вікно {m.window_start.isoformat()} .. {m.window_end.isoformat()}"
+    )
 
 
 @app.command()

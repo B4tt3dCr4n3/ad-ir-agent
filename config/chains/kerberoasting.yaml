@@ -1,0 +1,11 @@
+# Ланцюг 1 — Kerberoasting (прогалина покриття за lab-reference).
+# Використовує наявну Caldera ability (чистий PowerShell, без зовнішніх бінарників),
+# що запитує TGS для всіх SPN домену -> події 4769 з RC4. Нової атакувальної логіки немає.
+name: kerberoasting
+description: Request all service tickets via PowerShell (T1558.003); generates 4769 RC4
+group: red
+steps:
+  - ability_id: "2f03250355bb1403dcfac6808782a192"  # Request All Tickets via PowerShell
+    account: null          # роастить усі SPN домену (moff.gideon, svc.deathstar) — акаунт не фіксуємо
+    observable: true
+    note: "T1558.003; 4769 RC4 для кожного SPN"

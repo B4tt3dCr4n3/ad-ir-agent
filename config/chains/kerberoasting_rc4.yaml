@@ -1,0 +1,15 @@
+# Ланцюг 1b — Kerberoasting через Rubeus (RC4-варіант, контраст до kerberoasting).
+# Використовує НАЯВНУ Caldera/WinPwn ability (PowerSharpPack Invoke-Rubeus), що
+# завантажує Rubeus у пам'ять рефлексією (без зовнішнього бінарника) і запитує
+# службові квитки. Rubeus kerberoast за замовчуванням форсує RC4 -> 4769 з 0x17,
+# класична детектовна сигнатура. Нової атакувальної логіки не пишемо.
+# Залежність: хост має мати вихід в інтернет на raw.githubusercontent.com (ability
+# підтягує Invoke-Rubeus.ps1). Якщо егрес заблоковано — ability впаде.
+name: kerberoasting_rc4
+description: Kerberoasting via in-memory Rubeus (T1558.003); forces RC4 -> 4769 0x17
+group: red
+steps:
+  - ability_id: "5e3512c73a461c17ddcb1cc0bbdbeef9"  # WinPwn PowerSharpPack Kerberoasting Using Rubeus
+    account: null          # роастить усі kerberoastable SPN; RC4 форсується Rubeus
+    observable: true
+    note: "T1558.003; Invoke-Rubeus kerberoast -> 4769 RC4 (0x17)"

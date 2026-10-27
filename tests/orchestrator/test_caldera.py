@@ -76,3 +76,13 @@ def test_chain_requires_steps():
 
     with pytest.raises(ValidationError):
         Chain(name="x", steps=[])
+
+
+def test_both_kerberoasting_chains_load():
+    from adir.orchestrator.chains import load_chain
+
+    aes = load_chain("kerberoasting")
+    rc4 = load_chain("kerberoasting_rc4")
+    assert aes.ability_ids == ["2f03250355bb1403dcfac6808782a192"]
+    assert rc4.ability_ids == ["5e3512c73a461c17ddcb1cc0bbdbeef9"]
+    assert rc4.steps[0].observable is True

@@ -161,9 +161,9 @@ def _collect_elastic(
     if now < settle_until and not allow_unsettled:
         remain = (settle_until - now).total_seconds() / 60
         typer.echo(
-            f"Алерти ще відстоюються: чекати ~{remain:.1f} хв після {manifest.window_end.isoformat()} "
-            f"(розклад правил ~{alert_settle_minutes:.0f} хв). Знімок не створено "
-            "(повтори пізніше або --allow-unsettled).",
+            f"Алерти ще відстоюються: чекати ~{remain:.1f} хв після "
+            f"{manifest.window_end.isoformat()} (розклад правил ~{alert_settle_minutes:.0f} хв). "
+            "Знімок не створено (повтори пізніше або --allow-unsettled).",
             err=True,
         )
         raise typer.Exit(code=1)

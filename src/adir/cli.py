@@ -100,8 +100,14 @@ def collect(
         _collect_synthetic(run_dir, synthetic, seed, start)
     else:
         _collect_elastic(
-            run_dir, win_start, win_end, scenario, max_clock_skew, allow_clock_skew,
-            alert_settle_minutes, allow_unsettled,
+            run_dir,
+            win_start,
+            win_end,
+            scenario,
+            max_clock_skew,
+            allow_clock_skew,
+            alert_settle_minutes,
+            allow_unsettled,
         )
 
 

@@ -49,7 +49,8 @@ def test_paw_to_host_shortname():
 def test_links_to_steps_success_only_with_annotations():
     ann = {"dcsy": {"account": "adm.charlie", "target_host": "hoth", "observable": True}}
     steps = links_to_steps(OP, "run1", ann)
-    assert [s.technique_id for s in steps] == ["T1558.003", "T1003.006"]
+    # status 0 і 1 (виконані) включені; -3 (не виконано) і без technique — пропущені
+    assert [s.technique_id for s in steps] == ["T1558.003", "T1003.006", "T1021.002"]
     k = steps[0]
     assert k.host == "hoth" and k.account is None and k.ability_id == "2f03"
     assert k.start == k.end == datetime(2026, 10, 27, 18, 0, 30, tzinfo=UTC)

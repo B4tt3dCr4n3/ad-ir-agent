@@ -56,7 +56,12 @@ def links_to_steps(
     hosts = paw_to_host(operation)
     steps = []
     for i, link in enumerate(operation.get("chain", []), start=1):
-        if link.get("status") != 0:  # 0 = success у Caldera
+        status = link.get("status")
+        # крок іде в еталон, якщо ВИКОНАВСЯ: status >= 0 (0 = success, >0 = виконано
+        # з ненульовим кодом — ability все одно відпрацювала й дала телеметрію,
+        # напр. PSH-Kerberoasting лишає status=1 через stderr від setspn). Негативні
+        # стани (-3 execute, -2 discard, -1 pause, -4/-5) означають «не виконано».
+        if status is None or status < 0:
             continue
         ability = link.get("ability", {})
         technique = ability.get("technique_id")

@@ -88,12 +88,21 @@ def collect(
     allow_clock_skew: Annotated[
         bool, typer.Option(help="Elastic: продовжити попри зсув годинника (свідомо)")
     ] = False,
+    alert_settle_minutes: Annotated[
+        float, typer.Option(help="Elastic: хвилин відстоювання алертів після кінця вікна")
+    ] = 7.0,
+    allow_unsettled: Annotated[
+        bool, typer.Option(help="Elastic: збирати, не чекаючи відстоювання алертів (свідомо)")
+    ] = False,
 ) -> None:
     """Вивантажити події й алерти у заморожений знімок прогону (Elastic або синтетика)."""
     if synthetic is not None:
         _collect_synthetic(run_dir, synthetic, seed, start)
     else:
-        _collect_elastic(run_dir, win_start, win_end, scenario, max_clock_skew, allow_clock_skew)
+        _collect_elastic(
+            run_dir, win_start, win_end, scenario, max_clock_skew, allow_clock_skew,
+            alert_settle_minutes, allow_unsettled,
+        )
 
 
 def _collect_synthetic(run_dir: Path, scenario: str, seed: int, start: datetime) -> None:
@@ -120,7 +129,11 @@ def _collect_elastic(
     scenario: str,
     max_clock_skew: float = 60.0,
     allow_clock_skew: bool = False,
+    alert_settle_minutes: float = 7.0,
+    allow_unsettled: bool = False,
 ) -> None:
+    from datetime import timedelta
+
     from adir.collector.elastic import ElasticSource, skewed_hosts
 
     # вікно: з наявного маніфесту (його писатиме orchestrator) або з опцій
@@ -140,6 +153,20 @@ def _collect_elastic(
             created_at=datetime.now(UTC),
             tool_versions={"source": "elastic"},
         )
+
+    # алерти виявлення індексуються із затримкою розкладу правил (~5 хв): зарано
+    # зібраний знімок недорахує виявлення й несправедливо штрафує baseline (ADR 0010)
+    settle_until = manifest.window_end + timedelta(minutes=alert_settle_minutes)
+    now = datetime.now(UTC)
+    if now < settle_until and not allow_unsettled:
+        remain = (settle_until - now).total_seconds() / 60
+        typer.echo(
+            f"Алерти ще відстоюються: чекати ~{remain:.1f} хв після {manifest.window_end.isoformat()} "
+            f"(розклад правил ~{alert_settle_minutes:.0f} хв). Знімок не створено "
+            "(повтори пізніше або --allow-unsettled).",
+            err=True,
+        )
+        raise typer.Exit(code=1)
 
     source = ElasticSource.from_env()
 

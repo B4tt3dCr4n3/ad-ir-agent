@@ -10,7 +10,7 @@
 
 - Ludus range **ADELASTIC** (rangeNumber 3, 10.3.0.0/16) з блупринта-копії `ad-elastic-caldera` (оригінал `ludus-source-bsl/ad-elastic-range` не змінювався).
 - 8 VM, деплой SUCCESS, `failed=0`: DC01/hoth (10.3.10.10), SRV01/coruscant (10.3.10.11), SRV02/mustafar (10.3.10.12), SRV03/tatooine (10.3.10.13), elastic (10.3.20.2), caldera (10.3.20.3), kali (10.3.99.1), router.
-- Домен: один ліс `galactic.empire` + дочірній `rebel.galactic.empire` (coruscant — справжній child DC).
+- Домен: один ліс `galactic.empire` + дочірній `rebel.galactic.empire` (coruscant — справжній child DC, bidirectional intra-forest trust). **Увага:** до перебудови 2026-10-29 (ADR 0011) це був помилково ОКРЕМИЙ ліс без trust, а SPN на сервісних акаунтах не ставились — виправлено виправленим блупринтом `ludus/` + роллю `adir_set_spns`. Чинний стан лаби відповідає цьому абзацу лише після ребілду.
 - Додано MITRE Caldera: окрема VM на VLAN 20 (debian-12) з роллю `frack113.ludus_caldera_server`; агент `frack113.ludus_caldera_agent` на 4 Windows-хостах.
 
 ## Агенти й телеметрія

@@ -20,7 +20,7 @@ Elastic Agent + Sysmon — на всіх Windows-VM. Для основного s
 
 | Техніка | ATT&CK | Ціль у лабораторії | Ключові події | Покриття правил |
 |---|---|---|---|---|
-| Kerberoasting | T1558.003 | moff.gideon, svc.deathstar | 4769 (RC4) | прогалина (слабке) |
+| Kerberoasting | T1558.003 | galactic: moff.gideon (HTTP/fleet…), svc.deathstar (MSSQLSvc/mustafar…:SQLPROD); rebel: svc.rebel (…:SQLPROD), han.solo (…:HR) | 4769 (RC4) | прогалина (слабке) |
 | AS-REP Roasting | T1558.004 | agent.kallus | 4768 без преаутентифікації | прогалина |
 | DCSync | T1003.006 | акаунт з реплікацією | 4662 (repl GUID) | покрито (потрібен аудит DS Access) |
 | LSASS dump | T1003.001 | будь-який скомпрометований хост | Sysmon 10, 4656 | покрито |
@@ -43,5 +43,8 @@ Elastic Agent + Sysmon — на всіх Windows-VM. Для основного s
 - Elastic Defend → режим **detect**: підтверджено на активній політиці `Ludus-Agent-Policy` (prevent-політика осиротіла, 0 агентів). ADR 0006.
 - Вбудовані правила: блупринт увімкнув 1232/2162 (стек 9.4.2, пакет 9.4.16). Перелік зафіксовано в `docs/lab-rules-enabled.json`. НЕ підганяти під лабораторію (див. ADR 0006).
 - DCSync: потрібен аудит «Directory Service Access», інакше 4662 не генерується.
+- **Блупринт перебудовано (ADR 0011, 2026-10-29).** Джерело істини — `ludus/` у репо (не оригінальний блупринт): справжній child-домен `rebel.galactic.empire` (bidirectional intra-forest trust) через роль `ludus_child_domain`; SPN ставить роль `adir_set_spns` (bulk_ad_content ігнорує `spns:`). УВАГА: README цих ролей брешуть про назви змінних — реальні непрефіксовані імена див. у блупринті/ADR 0011.
+- **Caldera-агенти на DC** (hoth, coruscant) запущені як SYSTEM scheduled task `CalderaAgent` (ручний пост-крок, не в блупринті) — на DC Run-key при вході не спрацьовує. Member-сервери (mustafar, tatooine) — через Run-key/autologon.
+- Керування діапазоном: default range користувача = `ADELASTIC` (інакше `-r ADELASTIC`).
 - Ресурси: повний блупринт ~46 GB RAM / 22 vCPU + Caldera-сервер. За браку — один домен, менше VM.
 - Версії Caldera/Atomic/правил — зафіксувати для відтворюваності.

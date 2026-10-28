@@ -365,13 +365,17 @@ ludus:
           - vm_name: "{{ range_id }}-SRV01"
             role: badsectorlabs.ludus_windows_utils.ludus_child_domain
     role_vars:
-      # --- child domain creation ---
-      ludus_child_domain_name: REBEL
-      ludus_child_domain_parent_fqdn: galactic.empire
-      ludus_child_domain_parent_dc_ip: "10.{{ range_second_octet }}.10.10"
-      ludus_child_domain_admin_user: darth.vader
-      ludus_child_domain_admin_password: "Th3F0rce!"
-      ludus_child_domain_safe_mode_password: "Th3F0rce!"
+      # --- child domain creation (ludus_child_domain role) ---
+      # WARNING: the role's README documents ludus_child_domain_* names, but the
+      # role CODE actually reads these UN-prefixed names. Wrong names => empty IP /
+      # empty parent domain => role silently fails and skips promotion (Ludus
+      # rescues it), leaving coruscant a plain member. These are the real names:
+      ludus_child_domain_fqdn: rebel.galactic.empire      # dns_domain_name for domain_child
+      ludus_parent_domain_fqdn: galactic.empire
+      ludus_parent_dc_ip: "10.{{ range_second_octet }}.10.10"
+      ludus_domain_admin_user: "darth.vader@galactic.empire"   # Enterprise Admin
+      ludus_domain_admin_password: "Th3F0rce!"
+      ludus_safe_mode_password: "Th3F0rce!"
 
       # --- weak password policy for the child domain ---
       ludus_password_policy_mode: custom
@@ -558,16 +562,15 @@ ludus:
           - vm_name: "{{ range_id }}-caldera"
             role: frack113.ludus_caldera_server
     role_vars:
-      # manual join to the rebel child domain via coruscant
-      ludus_child_domain_join_fqdn: rebel.galactic.empire
-      ludus_child_domain_join_dc_ip: "10.{{ range_second_octet }}.10.11"
-      ludus_child_domain_join_admin_user: luke.skywalker
-      ludus_child_domain_join_admin_password: "Us3TheF0rce!"
-      # legacy aliases (same role, older var names) — harmless if unused
+      # join to the rebel child domain via coruscant (ludus_child_domain_join role).
+      # Real var names (README documents ludus_child_domain_join_* which the role
+      # code does NOT read): domain + child DC are ludus_child_*, admin creds are
+      # the un-prefixed ludus_domain_admin_*.
       ludus_child_domain_fqdn: rebel.galactic.empire
       ludus_child_dc_ip: "10.{{ range_second_octet }}.10.11"
       ludus_child_dc_hostname: coruscant
-      ludus_parent_domain_fqdn: galactic.empire
+      ludus_domain_admin_user: "luke.skywalker@rebel.galactic.empire"
+      ludus_domain_admin_password: "Us3TheF0rce!"
 
       ludus_misconfigs_mode: custom
       ludus_firewall_disabled: true

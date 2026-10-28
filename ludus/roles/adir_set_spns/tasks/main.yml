@@ -1,0 +1,50 @@
+---
+# Register SPNs on existing user accounts in the local domain.
+# Idempotent: `set` makes the account's SPN list exactly adir_spn_accounts[*].spns.
+
+- name: Validate account list present
+  ansible.builtin.assert:
+    that:
+      - adir_spn_accounts | length > 0
+    fail_msg: "adir_spn_accounts is empty — nothing to do (set it in role_vars)"
+    quiet: true
+
+- name: Confirm each target account exists
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      Get-ADUser -Identity '{{ item.name }}' | Out-Null
+      $Ansible.Result = '{{ item.name }}'
+  loop: "{{ adir_spn_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: false
+
+- name: Set ServicePrincipalNames on target accounts
+  microsoft.ad.user:
+    identity: "{{ item.name }}"
+    spn:
+      set: "{{ item.spns }}"
+    state: present
+  loop: "{{ adir_spn_accounts }}"
+  loop_control:
+    label: "{{ item.name }} -> {{ item.spns | join(', ') }}"
+
+- name: Verify SPNs applied
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $u = Get-ADUser -Identity '{{ item.name }}' -Properties ServicePrincipalName
+      $Ansible.Result = ($u.ServicePrincipalName -join ';')
+  loop: "{{ adir_spn_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: false
+  register: adir_spn_verify
+
+- name: Report resulting SPNs
+  ansible.builtin.debug:
+    msg: "{{ item.item.name }}: {{ item.output[0] | default('(none)') }}"
+  loop: "{{ adir_spn_verify.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"

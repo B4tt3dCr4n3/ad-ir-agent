@@ -1,0 +1,10 @@
+---
+# adir_set_spns — register ServicePrincipalNames on existing user accounts.
+# Works around badsectorlabs.ludus_windows_utils.ludus_bulk_ad_content v1.2.0,
+# which silently ignores the `spns:` key under ludus_users, so SPNs never get
+# applied. Lab setup only (makes service accounts kerberoastable) — no attack
+# logic, no payloads. Runs on the DC of the domain that owns the accounts.
+
+# List of { name: <sAMAccountName>, spns: [ <spn>, ... ] }
+# Each SPN must be unique forest-wide.
+adir_spn_accounts: []

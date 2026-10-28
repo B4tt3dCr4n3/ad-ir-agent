@@ -1,0 +1,17 @@
+---
+galaxy_info:
+  role_name: adir_set_spns
+  namespace: adir
+  author: adir (AD Investigation & Response thesis)
+  description: Register ServicePrincipalNames on existing AD user accounts (kerberoasting lab setup)
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Windows
+      versions:
+        - all
+  galaxy_tags:
+    - windows
+    - activedirectory
+    - kerberoasting
+dependencies: []

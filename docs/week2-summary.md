@@ -1,0 +1,81 @@
+# Тиждень 2 — зведений статус (вихідний матеріал для звіту)
+
+> Фактаж для написання звіту. Академічний текст — в окремому проєкті; тут лише факти й рішення. Деталі — у `docs/` за посиланнями. Дата: 2026-10-29.
+
+## Мета тижня 2
+
+Підготувати готові до ручного запуску симуляції атак у Caldera (adversary-профілі
+під техніки scope) і валідувати наскрізний детекційний конвеєр на перебудованій
+лабі (ADR 0011). MVP-код (collector/analyzers/evaluator/orchestrator) написано
+наперед ще в тижні 1, тож тиждень 2 — це експериментальний запуск і загартовування.
+
+## Готові симуляції в Caldera (для ручного запуску)
+
+Чотири adversary-профілі «ADIR:» створено через Caldera API (композиція **наявних**
+abilities, нової атакувальної логіки не додано). Визначення — у репо:
+`config/caldera-adversaries/adir-profiles.json` (для відтворюваності/повторного
+імпорту). Запуск: Caldera UI → Operations → Create → Adversary «ADIR: …» → Group
+`red` → planner `atomic` → Start.
+
+| Профіль | ATT&CK | Abilities | Контраст |
+|---|---|---|---|
+| ADIR: Kerberoasting | T1558.003 | setspn enum → Request All Tickets (PowerShell) | прогалина |
+| ADIR: AS-REP Roasting | T1558.004 | PowerView Get-DomainUser → **in-memory** PowerSharpPack `Invoke-Rubeus asreproast` | прогалина |
+| ADIR: LSASS → PsExec lateral | T1003.001 / T1021.002 | comsvcs.dll LSASS dump → Map admin share → PsExec | покрито |
+| ADIR: DCSync | T1003.006 | DCSync (Active Directory) | покрито |
+
+**Rubeus — лише in-memory.** І AS-REP профіль, і ланцюг `kerberoasting_rc4` тягнуть
+Rubeus рефлексивно через WinPwn/PowerSharpPack (`Invoke-Rubeus.ps1`), **без бінарника
+на диску**. Залежність: егрес на `raw.githubusercontent.com` (перевірено наживо з
+агента — HTTP 200). Для Kerberoasting Rubeus не потрібен: ability «Request All
+Tickets via PowerShell» сама дає RC4.
+
+**Застереження персистентності:** профілі створені через API (`plugin:""`) — можуть
+зникнути після жорсткого power-off Caldera; відтворюються скриптом із маніфесту за
+секунди (додано в чеклист підйому).
+
+## Валідований прогін Kerberoasting (наскрізно)
+
+Операцію створено через оркестратор (`run-attack kerberoasting`, ADR 0009); вона ж
+видима в Caldera UI, еталон записано.
+
+- **Симуляція коректна:** роастяться **всі 4 сервісні акаунти обох доменів** з RC4
+  (0x17): `svc.deathstar`, `moff.gideon` (galactic) і `svc.rebel`, `han.solo`
+  (rebel child). Початковий баг (роастились лише машинні акаунти) усунено ребілдом
+  (ADR 0011).
+- **Детект baseline спрацьовує:** правила Elastic дали «Newly Observed RC4 Kerberos
+  Service Ticket Request» і «PowerShell Kerberos Ticket Request». Отже Kerberoasting
+  на цій лабі **не прогалина** — узгоджується з емпіричним висновком ADR 0010.
+- Конвеєр `run-attack → collect → analyze(rules)` відпрацював (після фіксів нижче):
+  6 алертів, 20 висновків rules.
+
+## Операційні знахідки й фікси (важливо для відтворюваності)
+
+Виявлено під час першого прогону після power-on лаби:
+
+1. **Winlog `system.security` зупиняється після корекції годинника.** Після стрибка
+   годинника на −6h Elastic Agent перестав слати Windows Security-лог (4769/4624) —
+   застряг bookmark; endpoint-телеметрія Defend при цьому йшла, маскуючи проблему.
+   Фікс: **рестарт Elastic Agent** на хостах → winlog дочитує від bookmark уперед.
+2. **Read-only ключ має включати `.internal.alerts-security*`.** Колектор читає
+   алерти з `.internal.alerts-security.alerts-*` (`collector/elastic.py`), а не з
+   аліаса `.alerts-security*`. Ключ без цього патерна дає `collect` 0 алертів (не
+   помилка — порожньо). Перегенеровано ключ з правильними патернами.
+3. **`.env` `KIBANA_URL`** мав незамінений плейсхолдер `10.X` → виправлено `10.3`.
+
+Усі три — регресії/наслідки power-off; додано в чеклист підйому лаби (пам'ять
+проєкту `lab-adelastic`).
+
+## Залишки / наступні кроки
+
+- Чистий **evaluatable** прогін Kerberoasting (еталон + коректні алерти в одному
+  прогоні) → `evaluate`/метрики.
+- Тест **AS-REP** (in-memory Rubeus) наживо: 4768 без преаутентифікації → детект.
+- **Аудит 4662** на DC (передумова детекту DCSync) — хвіст тижня 1.
+- **Fact source** лаби (домен, цільові хости) для «запуску в один клік» DCSync і
+  LSASS→PsExec.
+- Запустити covered-ланцюги (LSASS→PsExec, DCSync) → контраст «прогалина vs покрито».
+
+## Декларація ШІ
+
+Профілі, маніфест і цей фактаж підготовано з Claude Code; журнал — `docs/ai-usage-log.md`.

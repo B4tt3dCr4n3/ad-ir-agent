@@ -1,0 +1,74 @@
+[
+  {
+    "adversary_id": "d7578e4e-34ec-5934-9e5f-104502e7ee71",
+    "name": "ADIR: Kerberoasting (T1558.003)",
+    "scope": "gap",
+    "description": "GAP chain. setspn enum -> Request All Tickets via PowerShell (RC4 TGS, 4769). Manual launch vs group red.",
+    "atomic_ordering": [
+      {
+        "ability_id": "e0496104d8da1ada94001fe7778e7402",
+        "name": "Extract all accounts in use as SPN using setspn",
+        "technique_id": "T1558.003"
+      },
+      {
+        "ability_id": "2f03250355bb1403dcfac6808782a192",
+        "name": "Request All Tickets via PowerShell",
+        "technique_id": "T1558.003"
+      }
+    ]
+  },
+  {
+    "adversary_id": "22189c8b-b0cd-5fee-b718-b7045a6f88e1",
+    "name": "ADIR: AS-REP Roasting (T1558.004)",
+    "scope": "gap",
+    "description": "GAP chain. PowerView Get-DomainUser (find no-preauth) -> in-memory PowerSharpPack Invoke-Rubeus asreproast (4768 no preauth, RC4). Reflective load, no Rubeus binary on disk. Needs egress to raw.githubusercontent.",
+    "atomic_ordering": [
+      {
+        "ability_id": "e0c75b4cc32124ef4c61508694fd0808",
+        "name": "Get-DomainUser with PowerView",
+        "technique_id": "T1558.004"
+      },
+      {
+        "ability_id": "52928f462ea8f5fa617aa8c815f5598b",
+        "name": "WinPwn PowerSharpPack - in-memory Rubeus asreproast",
+        "technique_id": "T1558.004"
+      }
+    ]
+  },
+  {
+    "adversary_id": "37fd20a8-c804-5402-8fc3-1160c82eef91",
+    "name": "ADIR: LSASS dump -> PsExec lateral (T1003.001/T1021.002)",
+    "scope": "covered",
+    "description": "COVERED chain. comsvcs.dll LSASS dump (Sysmon10/4656) -> Map admin share -> PsExec remote exec (7045/4697,4624 t3).",
+    "atomic_ordering": [
+      {
+        "ability_id": "35d92515122effdd73801c6ac3021da7",
+        "name": "Dump LSASS.exe Memory using comsvcs.dll",
+        "technique_id": "T1003.001"
+      },
+      {
+        "ability_id": "a719076e595f5a106be38682a444ad2c",
+        "name": "Map admin share",
+        "technique_id": "T1021.002"
+      },
+      {
+        "ability_id": "a5faae738a36f7d48023ec188a752332",
+        "name": "Use PsExec to execute a command on a remote host",
+        "technique_id": "T1569.002"
+      }
+    ]
+  },
+  {
+    "adversary_id": "c2707168-17f6-5b01-a742-c454d0e70713",
+    "name": "ADIR: DCSync (T1003.006)",
+    "scope": "covered",
+    "description": "COVERED chain. DCSync replication (4662 repl GUID). REQUIRES DS-Access audit (4662) on DC.",
+    "atomic_ordering": [
+      {
+        "ability_id": "b106f501cd95156ec48e09e2d58ed97a",
+        "name": "DCSync (Active Directory)",
+        "technique_id": "T1003.006"
+      }
+    ]
+  }
+]

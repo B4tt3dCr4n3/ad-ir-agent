@@ -21,7 +21,7 @@ abilities, нової атакувальної логіки не додано). 
 |---|---|---|---|
 | ADIR: Kerberoasting | T1558.003 | setspn enum → Request All Tickets (PowerShell) | прогалина |
 | ADIR: AS-REP Roasting | T1558.004 | PowerView Get-DomainUser → **in-memory** PowerSharpPack `Invoke-Rubeus asreproast` | прогалина |
-| ADIR: LSASS → PsExec lateral | T1003.001 / T1021.002 | comsvcs.dll LSASS dump → Map admin share → PsExec | покрито |
+| ADIR: LSASS → SMB lateral | T1003.001 / T1021.002 | comsvcs.dll LSASS dump → Net use → Copy sandcat (SMB) | покрито |
 | ADIR: DCSync | T1003.006 | DCSync (Active Directory) | покрито |
 
 **Rubeus — лише in-memory.** І AS-REP профіль, і ланцюг `kerberoasting_rc4` тягнуть
@@ -33,6 +33,31 @@ Tickets via PowerShell» сама дає RC4.
 **Застереження персистентності:** профілі створені через API (`plugin:""`) — можуть
 зникнути після жорсткого power-off Caldera; відтворюються скриптом із маніфесту за
 секунди (додано в чеклист підйому).
+
+## Готові operations + fact source + передумови covered-ланцюгів
+
+Крім adversary-профілів, у Caldera підготовлено **operations** (по одній на профіль,
+стан `paused`, group `red`, planner `atomic`) — у UI видно в Operations, запуск одним
+Resume без авто-старту. Як і профілі, вони API-створені й відтворюються скриптом із
+маніфесту (чеклист підйому).
+
+Передумови covered-ланцюгів:
+
+- **Аудит `4662` (Directory Service Access)** увімкнено на обох DC (Success+Failure) —
+  передумова детекту DCSync.
+- **Fact source `adir-lab`** (Caldera): `remote.host.fqdn/ip` = mustafar, `domain.user.*`
+  = GALACTIC\darth.vader. **LSASS→SMB-lateral** переведено на fact-driven stockpile-abilities
+  (`Net use`, `Copy 54ndc47 SMB`), операція прив'язана до `adir-lab` → one-click.
+- **DCSync — межа CLAUDE.md.** Профіль готовий, 4662 увімкнено, але виконавчий інструмент
+  **стейджить оператор**: stockpile-ability викликає `mimikatz.exe` (без bundled-payload).
+  Спроба зробити in-memory `Invoke-Mimikatz`-ability **заблокована** політикою (авторування
+  offensive-коду, що тягне mimikatz) — і це узгоджено з проєктним принципом: фреймворк
+  **оркеструє й детектить**, але не постачає робочий credential-dumping інструмент. Технічно
+  raw `Invoke-Mimikatz` до того ж ненадійний (AMSI/Defender сигнатури), тож шлях свідомо не
+  обрано. DSInternals-ability теж не one-click (обрізана команда + потрібен модуль).
+
+Підсумок готовності: **3 з 4 ланцюгів повністю one-click** (Kerberoasting, AS-REP,
+LSASS→SMB-lateral); DCSync — профіль + детект готові, виконавчий інструмент за оператором.
 
 ## Валідований прогін Kerberoasting (наскрізно)
 

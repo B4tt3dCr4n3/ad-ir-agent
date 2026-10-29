@@ -37,9 +37,9 @@
   },
   {
     "adversary_id": "37fd20a8-c804-5402-8fc3-1160c82eef91",
-    "name": "ADIR: LSASS dump -> PsExec lateral (T1003.001/T1021.002)",
+    "name": "ADIR: LSASS dump -> SMB lateral (T1003.001/T1021.002)",
     "scope": "covered",
-    "description": "COVERED chain. comsvcs.dll LSASS dump (Sysmon10/4656) -> Map admin share -> PsExec remote exec (7045/4697,4624 t3).",
+    "description": "COVERED chain (fact-driven). comsvcs.dll LSASS dump (Sysmon10/4656) -> Net use \\remote.host.ip\\c$ as #{domain.user.*} (4624 t3 on target) -> Copy sandcat to \\remote.host.fqdn\\C$ (SMB lateral). Requires fact source adir-lab.",
     "atomic_ordering": [
       {
         "ability_id": "35d92515122effdd73801c6ac3021da7",
@@ -47,14 +47,14 @@
         "technique_id": "T1003.001"
       },
       {
-        "ability_id": "a719076e595f5a106be38682a444ad2c",
-        "name": "Map admin share",
+        "ability_id": "40161ad0-75bd-11e9-b475-0800200c9a66",
+        "name": "Net use (fact-driven lateral auth)",
         "technique_id": "T1021.002"
       },
       {
-        "ability_id": "a5faae738a36f7d48023ec188a752332",
-        "name": "Use PsExec to execute a command on a remote host",
-        "technique_id": "T1569.002"
+        "ability_id": "65048ec1-f7ca-49d3-9410-10813e472b30",
+        "name": "Copy 54ndc47 to remote C$ (SMB lateral)",
+        "technique_id": "T1021.002"
       }
     ]
   },
@@ -62,7 +62,7 @@
     "adversary_id": "c2707168-17f6-5b01-a742-c454d0e70713",
     "name": "ADIR: DCSync (T1003.006)",
     "scope": "covered",
-    "description": "COVERED chain. DCSync replication (4662 repl GUID). REQUIRES DS-Access audit (4662) on DC.",
+    "description": "COVERED chain. DCSync replication (4662 repl GUID). DS-Access audit (4662) ENABLED on DCs. Execution tool is OPERATOR-STAGED: the stockpile ability calls mimikatz.exe (no bundled payload); run from a DC agent (SYSTEM has repl rights). Authoring an in-memory mimikatz ability is out of bounds (CLAUDE.md / blocked), so the framework references the ability but does not ship the offensive tool.",
     "atomic_ordering": [
       {
         "ability_id": "b106f501cd95156ec48e09e2d58ed97a",

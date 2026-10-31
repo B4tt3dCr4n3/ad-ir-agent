@@ -30,10 +30,12 @@ class RunResult:
 
 
 def _finished(operation: dict) -> bool:
-    if operation.get("state") in _DONE_STATES:
-        return True
-    chain = operation.get("chain", [])
-    return bool(chain) and all(link.get("status") != -3 for link in chain)  # -3 = queued/running
+    # Лише термінальний стан операції. Раніше був додатковий «chain без -3» евристик,
+    # але з atomic-планувальником ланцюг будується поетапно: у проміжку між ability
+    # (поточні лінки вже status>=0, наступні ще не додані) евристик давав передчасне
+    # True → еталон губив пізніші кроки (напр. T1021.002 після T1003.001). auto_close
+    # надійно виставляє state=finished, тож спираємось на нього (fallback — timeout).
+    return operation.get("state") in _DONE_STATES
 
 
 def run_chain(

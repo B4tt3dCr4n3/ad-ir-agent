@@ -2,7 +2,19 @@ from datetime import UTC, datetime
 
 from adir.collector.snapshot import read_ground_truth, read_manifest
 from adir.orchestrator.chains import Chain
-from adir.orchestrator.run import run_chain
+from adir.orchestrator.run import _finished, run_chain
+
+
+def test_finished_only_on_terminal_state():
+    # Регресія: у проміжку між ability atomic-планувальника ланцюг має лише завершені
+    # лінки (status>=0), але операція ще РАНІШЕ (state=running) — наступні кроки ще
+    # не додані. _finished НЕ має повертати True, інакше еталон губить пізні кроки.
+    mid_bucket = {
+        "state": "running",
+        "chain": [{"paw": "p1", "status": 0, "ability": {"ability_id": "a1"}}],
+    }
+    assert _finished(mid_bucket) is False
+    assert _finished({"state": "finished", "chain": []}) is True
 
 
 class FakeCaldera:

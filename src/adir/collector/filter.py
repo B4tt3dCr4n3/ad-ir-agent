@@ -20,11 +20,27 @@ from adir.config import CONFIG_DIR, load_yaml
 from adir.schemas import Alert, Event, RunManifest
 
 
+class DropRule(BaseModel):
+    """Точкове зняття фонового шуму: подія відкидається, якщо збігаються код і акаунт.
+
+    Загальні ознаки (код події + fnmatch-шаблон акаунта), без знання цільового акаунта
+    атаки. Напр. штатна реплікація DC (4662 від комп'ютерного $-акаунта) — фоновий шум,
+    на відміну від DCSync, що зазвичай ініціює користувач.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    channel: str | None = None  # None = будь-який канал
+    code: str
+    account: str = "*"  # fnmatch-шаблон акаунта (без регістру); "*" = будь-який
+
+
 class NoiseConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     deduplicate: bool = False
     ignore_accounts: list[str] = Field(default_factory=list)  # fnmatch-шаблони, без регістру
+    drop: list[DropRule] = Field(default_factory=list)  # точкові правила (код+акаунт)
 
 
 class EventFilterConfig(BaseModel):
@@ -56,6 +72,7 @@ class FilteredSource:
         self._hi = manifest.window_end + config.window_buffer
         self._allow = {channel: set(codes) for channel, codes in config.allow.items()}
         self._ignore = [p.casefold() for p in config.noise.ignore_accounts]
+        self._drop = config.noise.drop
 
     @property
     def window(self) -> tuple[datetime, datetime]:
@@ -66,7 +83,16 @@ class FilteredSource:
         if event.code not in self._allow.get(event.channel, ()):
             return False
         account = (event.account or "").casefold()
-        return not any(fnmatchcase(account, p) for p in self._ignore)
+        if any(fnmatchcase(account, p) for p in self._ignore):
+            return False
+        for rule in self._drop:
+            if rule.code != event.code:
+                continue
+            if rule.channel is not None and rule.channel != event.channel:
+                continue
+            if fnmatchcase(account, rule.account.casefold()):
+                return False
+        return True
 
     def events(self, start: datetime, end: datetime) -> Iterator[Event]:
         seen: set[tuple] = set()

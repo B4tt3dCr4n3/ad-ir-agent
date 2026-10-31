@@ -64,6 +64,21 @@ def test_ignore_accounts_patterns_case_insensitive():
     assert ids(FilteredSource(ListSource(events), config, MANIFEST)) == ["e2", "e3"]
 
 
+def test_drop_rule_scoped_by_code_and_account():
+    # 4662 від комп'ютерного акаунта (штатна реплікація DC) відкидається;
+    # 4662 від користувача (DCSync) лишається; інший код з тим самим акаунтом не зачеплено.
+    base = {"window_buffer_minutes": 2, "allow": {"Security": ["4624", "4662"]}}
+    config = EventFilterConfig.model_validate(
+        {**base, "noise": {"drop": [{"code": "4662", "account": "*$"}]}}
+    )
+    events = [
+        ev(1, code="4662", account="HOTH$"),  # DC replication -> drop
+        ev(2, code="4662", account="darth.vader"),  # user-initiated DCSync -> keep
+        ev(3, code="4624", account="MUSTAFAR$"),  # інший код -> не зачеплено drop-правилом
+    ]
+    assert ids(FilteredSource(ListSource(events), config, MANIFEST)) == ["e2", "e3"]
+
+
 def test_deduplicate_identical_events_only():
     events = [ev(1, LogonType="3"), ev(2, minute=2, LogonType="3"), ev(3, LogonType="2")]
     assert len(ids(FilteredSource(ListSource(events), cfg(), MANIFEST))) == 3

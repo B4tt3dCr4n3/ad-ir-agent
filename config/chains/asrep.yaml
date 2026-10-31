@@ -1,0 +1,17 @@
+# Ланцюг 2 — AS-REP Roasting (очікувано слабке покриття правилами за lab-reference).
+# Використовує НАЯВНУ Caldera/WinPwn ability (PowerSharpPack Invoke-Rubeus asreproast),
+# що завантажує Rubeus у пам'ять рефлексією (без бінарника) і запитує AS-REP для
+# акаунтів з DONT_REQ_PREAUTH -> подія 4768 без преаутентифікації. Нової атакувальної
+# логіки немає. Залежність: вихід в інтернет на raw.githubusercontent.com.
+name: asrep
+description: AS-REP Roasting via in-memory Rubeus (T1558.004); 4768 without pre-auth
+group: red
+steps:
+  - ability_id: "e0c75b4cc32124ef4c61508694fd0808"  # Get-DomainUser with PowerView (discovery)
+    account: null
+    observable: false   # LDAP-енумерація, низький сигнал — не в еталоні
+    note: "T1558.004 discovery; пошук акаунтів DONT_REQ_PREAUTH"
+  - ability_id: "52928f462ea8f5fa617aa8c815f5598b"  # in-memory PowerSharpPack Invoke-Rubeus asreproast
+    account: agent.kallus
+    observable: true
+    note: "T1558.004; 4768 без преаутентифікації для agent.kallus"

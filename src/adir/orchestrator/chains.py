@@ -31,6 +31,7 @@ class Chain(BaseModel):
     name: str
     description: str = ""
     group: str = "red"  # група агентів Caldera
+    source_id: str | None = None  # Caldera fact source (факти лаби); None -> BASIC
     steps: list[ChainStep] = Field(min_length=1)
 
     @property

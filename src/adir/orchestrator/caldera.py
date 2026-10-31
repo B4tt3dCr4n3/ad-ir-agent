@@ -134,12 +134,14 @@ class CalderaClient:
     def delete_adversary(self, adversary_id: str) -> None:
         self._request("DELETE", f"/adversaries/{adversary_id}")
 
-    def create_operation(self, name: str, adversary_id: str, group: str = "red") -> dict:
+    def create_operation(
+        self, name: str, adversary_id: str, group: str = "red", source_id: str | None = None
+    ) -> dict:
         body = {
             "name": name,
             "adversary": {"adversary_id": adversary_id},
             "planner": {"id": ATOMIC_PLANNER},
-            "source": {"id": BASIC_SOURCE},
+            "source": {"id": source_id or BASIC_SOURCE},
             "group": group,
             "auto_close": True,
             "state": "running",

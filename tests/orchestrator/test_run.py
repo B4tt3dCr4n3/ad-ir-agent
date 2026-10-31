@@ -20,7 +20,7 @@ class FakeCaldera:
     def delete_adversary(self, adversary_id):
         self.deleted_adv = adversary_id
 
-    def create_operation(self, name, adversary_id, group="red"):
+    def create_operation(self, name, adversary_id, group="red", source_id=None):
         self._op = {
             "id": "op-1",
             "state": "running",

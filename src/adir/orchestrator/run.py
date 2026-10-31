@@ -53,7 +53,9 @@ def run_chain(
     )
     adversary_id = adversary["adversary_id"]
     try:
-        op = client.create_operation(f"adir-{chain.name}-{run_id}", adversary_id, chain.group)
+        op = client.create_operation(
+            f"adir-{chain.name}-{run_id}", adversary_id, chain.group, chain.source_id
+        )
         operation_id = op["id"]
         deadline = time.monotonic() + timeout_seconds
         while not _finished(op):

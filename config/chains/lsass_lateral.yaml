@@ -1,0 +1,23 @@
+# Ланцюг 3 — LSASS dump -> SMB lateral (очікувано сильне покриття правилами).
+# НАЯВНІ abilities: нативний дамп lsass через comsvcs.dll + fact-driven stockpile-abilities
+# латерального руху (Net use, Copy sandcat SMB). Параметри цілі/кредів беруться з fact
+# source adir-lab (не хардкод у ланцюгу). Нової атакувальної логіки немає.
+name: lsass_lateral
+description: LSASS dump (T1003.001) -> SMB lateral (T1021.002); Sysmon10/4656 + 4624 t3
+group: red
+source_id: "3f684b16-4194-5f6d-84dd-62ecb6f5e12a"  # Caldera fact source adir-lab
+steps:
+  - ability_id: "35d92515122effdd73801c6ac3021da7"  # Dump LSASS via comsvcs.dll
+    account: null
+    observable: true
+    note: "T1003.001; Sysmon 10 / 4656 на lsass (локально)"
+  - ability_id: "40161ad0-75bd-11e9-b475-0800200c9a66"  # Net use (fact-driven)
+    account: null
+    target_host: mustafar
+    observable: true
+    note: "T1021.002; 4624 type 3 на цілі (remote.host з adir-lab)"
+  - ability_id: "65048ec1-f7ca-49d3-9410-10813e472b30"  # Copy 54ndc47 to remote C$ (SMB)
+    account: null
+    target_host: mustafar
+    observable: true
+    note: "T1021.002; запис файлу на віддалений C$"

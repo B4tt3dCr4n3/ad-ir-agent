@@ -20,13 +20,13 @@ Elastic Agent + Sysmon — на всіх Windows-VM. Для основного s
 
 | Техніка | ATT&CK | Ціль у лабораторії | Ключові події | Покриття правил |
 |---|---|---|---|---|
-| Kerberoasting | T1558.003 | galactic: moff.gideon (HTTP/fleet…), svc.deathstar (MSSQLSvc/mustafar…:SQLPROD); rebel: svc.rebel (…:SQLPROD), han.solo (…:HR) | 4769 (RC4) | прогалина (слабке) |
-| AS-REP Roasting | T1558.004 | agent.kallus | 4768 без преаутентифікації | прогалина |
-| DCSync | T1003.006 | акаунт з реплікацією | 4662 (repl GUID) | покрито (потрібен аудит DS Access) |
-| LSASS dump | T1003.001 | будь-який скомпрометований хост | Sysmon 10, 4656 | покрито |
-| PsExec lateral | T1021.002 / T1569.002 | mustafar/hoth | 7045/4697, 4624 type 3 | покрито |
+| Kerberoasting | T1558.003 | galactic: moff.gideon (HTTP/fleet…), svc.deathstar (MSSQLSvc/mustafar…:SQLPROD); rebel: svc.rebel (…:SQLPROD), han.solo (…:HR) | 4769 (RC4) | очікувано слабке |
+| AS-REP Roasting | T1558.004 | agent.kallus | 4768 без преаутентифікації | очікувано слабке |
+| DCSync | T1003.006 | акаунт з реплікацією | 4662 (repl GUID) | очікувано сильне (потрібен аудит DS Access) |
+| LSASS dump | T1003.001 | будь-який скомпрометований хост | Sysmon 10, 4656 | очікувано сильне |
+| PsExec lateral | T1021.002 / T1569.002 | mustafar/hoth | 7045/4697, 4624 type 3 | очікувано сильне |
 
-Контраст «прогалини (Kerberoasting, AS-REP) проти покритих (DCSync, LSASS, PsExec)» — основа результату.
+Контраст «очікувано слабке покриття правилами (Kerberoasting, AS-REP) проти очікувано сильного (DCSync, LSASS, PsExec)» — основа результату. «Очікувано» — гіпотеза, яку перевіряємо емпірично.
 
 ## Еталон
 

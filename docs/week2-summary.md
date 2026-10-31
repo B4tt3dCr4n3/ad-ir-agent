@@ -19,10 +19,10 @@ abilities, нової атакувальної логіки не додано). 
 
 | Профіль | ATT&CK | Abilities | Контраст |
 |---|---|---|---|
-| ADIR: Kerberoasting | T1558.003 | setspn enum → Request All Tickets (PowerShell) | прогалина |
-| ADIR: AS-REP Roasting | T1558.004 | PowerView Get-DomainUser → **in-memory** PowerSharpPack `Invoke-Rubeus asreproast` | прогалина |
-| ADIR: LSASS → SMB lateral | T1003.001 / T1021.002 | comsvcs.dll LSASS dump → Net use → Copy sandcat (SMB) | покрито |
-| ADIR: DCSync | T1003.006 | DCSync (Active Directory) | покрито |
+| ADIR: Kerberoasting | T1558.003 | setspn enum → Request All Tickets (PowerShell) | очікувано слабке |
+| ADIR: AS-REP Roasting | T1558.004 | PowerView Get-DomainUser → **in-memory** PowerSharpPack `Invoke-Rubeus asreproast` | очікувано слабке |
+| ADIR: LSASS → SMB lateral | T1003.001 / T1021.002 | comsvcs.dll LSASS dump → Net use → Copy sandcat (SMB) | очікувано сильне |
+| ADIR: DCSync | T1003.006 | DCSync (Active Directory) | очікувано сильне |
 
 **Rubeus — лише in-memory.** І AS-REP профіль, і ланцюг `kerberoasting_rc4` тягнуть
 Rubeus рефлексивно через WinPwn/PowerSharpPack (`Invoke-Rubeus.ps1`), **без бінарника
@@ -70,7 +70,8 @@ LSASS→SMB-lateral); DCSync — профіль + детект готові, в�
   (ADR 0011).
 - **Детект baseline спрацьовує:** правила Elastic дали «Newly Observed RC4 Kerberos
   Service Ticket Request» і «PowerShell Kerberos Ticket Request». Отже Kerberoasting
-  на цій лабі **не прогалина** — узгоджується з емпіричним висновком ADR 0010.
+  на цій лабі має **сильне покриття правилами** (всупереч початково очікуваному слабкому)
+  — узгоджується з емпіричним висновком ADR 0010.
 - Конвеєр `run-attack → collect → analyze(rules)` відпрацював (після фіксів нижче):
   6 алертів, 20 висновків rules.
 
@@ -101,7 +102,8 @@ LSASS→SMB-lateral); DCSync — профіль + детект готові, в�
   stockpile-abilities. **Аудит 4662** увімкнено на DC.
 - **Kerberoasting валідовано наскрізно:** RC4 на 4 сервісні акаунти обох доменів, детект
   baseline (2 правила), конвеєр `run-attack→collect→analyze(rules)` дав 6 алертів / 20
-  висновків. Емпірично: Kerberoasting **не прогалина** (узгоджено з ADR 0010).
+  висновків. Емпірично: Kerberoasting має **сильне покриття** — всупереч очікувано
+  слабкому (узгоджено з ADR 0010).
 - **Операційна стійкість:** знайдено й задокументовано 3 регресії power-off (winlog-стоп
   після годинника → рестарт агента; scope ключа `.internal.alerts-security*`; `KIBANA_URL`)
   + оновлено чеклист підйому лаби.
@@ -112,9 +114,9 @@ LSASS→SMB-lateral); DCSync — профіль + детект готові, в�
   (`rules` / `single_pass` / `agent`), не лише rules → перші метрики `evaluate` + HTML-звіт.
 - **Методологія N=5** прогонів на сценарій (агент недетермінований; середнє ± розкид).
   Застереження: `single_pass`/`agent` викликають Anthropic API (токени/вартість).
-- **Прогнати AS-REP і LSASS→SMB-lateral** наживо → заповнити матрицю **прогалина vs покрито**.
+- **Прогнати AS-REP і LSASS→SMB-lateral** наживо → заповнити матрицю **очікувано слабке vs сильне покриття правилами**.
 - **DCSync:** або оператор стейджить mimikatz (інструкція є), або лишаємо LSASS представником
-  «покритого», а DCSync — у розділ «обмеження».
+  «очікувано сильного покриття», а DCSync — у розділ «обмеження».
 - Далі за `scope.md`: тиждень 4 — recommender + контрфактична оцінка; тижні 5–6 —
   prompt injection + фінальні прогони.
 

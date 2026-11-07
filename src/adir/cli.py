@@ -13,11 +13,14 @@ from adir.collector.filter import EventFilterConfig, FilteredSource
 from adir.collector.snapshot import (
     GROUND_TRUTH,
     MANIFEST,
+    read_findings,
+    read_ground_truth,
     read_manifest,
     write_findings,
     write_ground_truth,
     write_journal,
     write_manifest,
+    write_recommendations,
     write_snapshot,
 )
 from adir.collector.source import FileSource
@@ -258,6 +261,51 @@ def evaluate(run_dir: RunDir) -> None:
         cells = "  ".join(f"{_fmt(ev.aggregate.metrics[c]):>21}" for c in columns)
         typer.echo(f"{name:<12} {ev.aggregate.n_runs:>3}  {cells}")
     typer.echo(f"Метрики: {path}")
+
+
+@app.command()
+def recommend(
+    run_dir: RunDir,
+    analyzer: Annotated[
+        str, typer.Option(help="Аналізатор, чиї висновки взяти за основу рішення")
+    ] = "agent",
+    repeat: Annotated[int, typer.Option(help="Номер повтору висновків (repNN)")] = 1,
+) -> None:
+    """Обрати дії стримування з playbook за висновками розслідування (HITL; ефект моделюється)."""
+    from adir.recommender import build_recommender
+    from adir.recommender.counterfactual import simulate
+    from adir.recommender.playbook import Playbook
+
+    reps = read_findings(run_dir).get(analyzer)
+    if not reps:
+        typer.echo(f"У {run_dir} немає висновків аналізатора {analyzer!r}.", err=True)
+        raise typer.Exit(code=1)
+    if not 1 <= repeat <= len(reps):
+        raise typer.BadParameter(f"повтор поза діапазоном 1..{len(reps)} для {analyzer!r}")
+    findings = reps[repeat - 1]
+
+    playbook = Playbook.load()
+    recommender = build_recommender(get_llm())
+    recommendations = recommender.recommend(findings, playbook)
+    try:
+        path = write_recommendations(run_dir, analyzer, repeat, recommendations)
+    except FileExistsError as exc:
+        typer.echo(f"{exc}; рекомендації не перезаписуються.", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"{analyzer} rep{repeat:02d}: {len(recommendations)} рекомендацій -> {path}")
+    for rec in recommendations:
+        hitl = " [потрібне підтвердження]" if rec.requires_confirmation else ""
+        typer.echo(f"  • {rec.action_id} -> {rec.target or '—'}{hitl}")
+
+    # Контрфактична оцінка — лише для звіту; рішення вже ухвалене наосліп (без еталону)
+    if (run_dir / GROUND_TRUTH).exists():
+        cf = simulate(recommendations, read_ground_truth(run_dir), playbook)
+        if cf.total_observable:
+            typer.echo(
+                f"Контрфактика: стримано {cf.neutralized}/{cf.total_observable} кроків "
+                f"(containment {cf.containment_rate:.2f}), collateral {cf.collateral}"
+            )
 
 
 @app.command()

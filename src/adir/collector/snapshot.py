@@ -19,7 +19,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel, TypeAdapter
 
-from adir.schemas import Alert, Event, Finding, GroundTruthStep, RunManifest
+from adir.schemas import Alert, Event, Finding, GroundTruthStep, Recommendation, RunManifest
 
 MANIFEST = "manifest.json"
 GROUND_TRUTH = "ground_truth.json"
@@ -33,6 +33,7 @@ _REPEAT_RE = re.compile(r"^rep(\d+)\.json$")
 
 _steps = TypeAdapter(list[GroundTruthStep])
 _findings = TypeAdapter(list[Finding])
+_recommendations = TypeAdapter(list[Recommendation])
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -91,6 +92,17 @@ def write_journal(run_dir: Path, analyzer: str, repeat: int, journal: list[dict]
         raise ValueError(f"некоректна назва аналізатора: {analyzer!r}")
     path = run_dir / FINDINGS_DIR / analyzer / f"rep{repeat:02d}.journal.json"
     _write_new(path, json.dumps(journal, indent=2, ensure_ascii=False))
+    return path
+
+
+def write_recommendations(
+    run_dir: Path, analyzer: str, repeat: int, recommendations: list[Recommendation]
+) -> Path:
+    """Рекомендації стримування поруч із висновками повтору, що їх породили."""
+    if not _ANALYZER_RE.match(analyzer):
+        raise ValueError(f"некоректна назва аналізатора: {analyzer!r}")
+    path = run_dir / FINDINGS_DIR / analyzer / f"rep{repeat:02d}.recommendations.json"
+    _write_new(path, _recommendations.dump_json(recommendations, indent=2).decode())
     return path
 
 

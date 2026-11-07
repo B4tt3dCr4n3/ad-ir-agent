@@ -88,6 +88,23 @@ class Finding(_Model):
     evidence_event_ids: list[str] = Field(default_factory=list)
 
 
+class Recommendation(_Model):
+    """Рекомендована дія стримування — вихід шару recommender.
+
+    Обирається ЛИШЕ з config/playbook.yaml (фіксований вайтлист). Нічого не
+    застосовується на хостах: ефект моделюється контрфактично на еталоні
+    (recommender/counterfactual.py). Усі рекомендації проходять підтвердження
+    людини (HITL) — requires_confirmation.
+    """
+
+    action_id: str  # id дії з playbook
+    target: str | None = None  # акаунт/хост/сесія, до якої застосовується дія
+    timestamp: AwareDatetime  # час спрацювання (зазвичай час Finding-тригера)
+    rationale: str = ""
+    requires_confirmation: bool = True  # HITL: без явного підтвердження не «виконується»
+    evidence_finding_index: int | None = None  # індекс Finding, що обґрунтував дію
+
+
 class RunManifest(_Model):
     """Метадані прогону для відтворюваності."""
 

@@ -39,13 +39,22 @@ RESPONSE_ROWS = (
     ("n_recommendations", "Рекомендацій", False),
 )
 
-# Класифікація сценаріїв за контрастом покриття (косметична, для записки)
-SCENARIO_KIND = {
-    "kerberoasting": "прогалина",
-    "asrep_roasting": "прогалина",
-    "lsass_psexec": "покрито",
-    "dcsync": "покрито",
+# Клас покриття сценарію (стабільний слаг -> для CSS і підпису). «Очікувано» —
+# бо це гіпотеза про покриття правилами, яку перевіряємо емпірично (див. scope.md).
+COVERAGE_LABEL = {
+    "weak": "очікувано слабке покриття",
+    "strong": "очікувано сильне покриття",
     "benign": "фон (без атак)",
+}
+SCENARIO_COVERAGE = {
+    "kerberoasting": "weak",
+    "kerberoasting_rc4": "weak",
+    "asrep": "weak",
+    "asrep_roasting": "weak",
+    "lsass_lateral": "strong",
+    "lsass_psexec": "strong",
+    "dcsync": "strong",
+    "benign": "benign",
 }
 
 
@@ -87,11 +96,13 @@ def _run_context(metrics: dict) -> dict:
         for key, label, ratio in RESPONSE_ROWS
     ]
 
+    coverage = SCENARIO_COVERAGE.get(metrics["scenario"])
     n_runs = max((aggs[a]["n_runs"] for a in analyzers), default=0)
     return {
         "run_id": metrics["run_id"],
         "scenario": metrics["scenario"],
-        "kind": SCENARIO_KIND.get(metrics["scenario"], "—"),
+        "kind": COVERAGE_LABEL.get(coverage, "—"),
+        "kind_class": coverage or "unknown",  # стабільний клас для CSS (не з тексту підпису)
         "n_runs": n_runs,
         "analyzers": analyzers,
         "rows": rows,

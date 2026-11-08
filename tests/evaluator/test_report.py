@@ -31,7 +31,7 @@ def test_report_renders_scenarios(tmp_path):
     html = build_report([covered, gap])
     assert "<!doctype html>" in html.lower()
     assert "lsass_psexec" in html and "kerberoasting" in html
-    assert "покрито" in html and "прогалина" in html
+    assert "очікувано сильне покриття" in html and "очікувано слабке покриття" in html
     assert "T1021.002" in html  # техніка покритого сценарію
     assert "rules" in html
 

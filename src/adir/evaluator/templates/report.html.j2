@@ -17,9 +17,10 @@
          padding:16px 18px; margin: 0 0 18px; }
   .run-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
   .tag { font-size:.72rem; font-weight:600; padding:2px 8px; border-radius:999px; color:#fff; }
-  .tag.прогалина { background: var(--gap); }
-  .tag.покрито { background: var(--covered); }
-  .tag.фон { background: var(--benign); }
+  .tag.weak { background: var(--gap); }
+  .tag.strong { background: var(--covered); }
+  .tag.benign { background: var(--benign); }
+  .tag.unknown { background: var(--benign); }
   .meta { color: var(--muted); font-size:.82rem; }
   table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size:.9rem; }
   th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
@@ -45,7 +46,7 @@
   <section class="run">
     <div class="run-head">
       <h2>{{ run.scenario }}</h2>
-      <span class="tag {{ run.kind.split(' ')[0] }}">{{ run.kind }}</span>
+      <span class="tag {{ run.kind_class }}">{{ run.kind }}</span>
       <span class="meta">прогонів: {{ run.n_runs }} · <code>{{ run.run_id }}</code></span>
     </div>
 

@@ -78,6 +78,24 @@ def summarize(values: list[float | None]) -> Summary:
 
 
 @dataclass(frozen=True)
+class ResponseMetrics:
+    """Метрики шару реагування (recommender) одного повтору — з контрфактики.
+
+    Рахуються, лише коли для повтору є рекомендації; інакше None на рівні прогону.
+    """
+
+    containment_rate: float | None  # нейтралізовано / усіх спостережних кроків еталону
+    collateral: int  # дії, що не влучили в жоден крок атаки (вартість хибної рекомендації)
+    n_recommendations: int
+
+
+def aggregate_response(runs: list[ResponseMetrics]) -> dict[str, Summary]:
+    """Середнє ± std полів ResponseMetrics за N повторами."""
+    names = [f.name for f in fields(ResponseMetrics)]
+    return {name: summarize([getattr(r, name) for r in runs]) for name in names}
+
+
+@dataclass(frozen=True)
 class AggregateMetrics:
     n_runs: int
     metrics: dict[str, Summary]  # назва поля RunMetrics -> Summary

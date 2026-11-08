@@ -30,6 +30,7 @@ METRICS = "metrics.json"
 
 _ANALYZER_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _REPEAT_RE = re.compile(r"^rep(\d+)\.json$")
+_RECOMMENDATIONS_RE = re.compile(r"^rep(\d+)\.recommendations\.json$")
 
 _steps = TypeAdapter(list[GroundTruthStep])
 _findings = TypeAdapter(list[Finding])
@@ -106,16 +107,26 @@ def write_recommendations(
     return path
 
 
-def read_findings(run_dir: Path) -> dict[str, list[list[Finding]]]:
-    """analyzer -> висновки кожного повтору (у порядку номера повтору)."""
+def _read_reps(run_dir: Path, pattern: re.Pattern, adapter: TypeAdapter):
+    """analyzer -> список значень кожного повтору (у порядку номера повтору)."""
     root = run_dir / FINDINGS_DIR
     if not root.is_dir():
         return {}
     result = {}
     for analyzer_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         reps = sorted(
-            (int(m.group(1)), p) for p in analyzer_dir.iterdir() if (m := _REPEAT_RE.match(p.name))
+            (int(m.group(1)), p) for p in analyzer_dir.iterdir() if (m := pattern.match(p.name))
         )
         if reps:
-            result[analyzer_dir.name] = [_findings.validate_json(p.read_bytes()) for _, p in reps]
+            result[analyzer_dir.name] = [adapter.validate_json(p.read_bytes()) for _, p in reps]
     return result
+
+
+def read_findings(run_dir: Path) -> dict[str, list[list[Finding]]]:
+    """analyzer -> висновки кожного повтору (у порядку номера повтору)."""
+    return _read_reps(run_dir, _REPEAT_RE, _findings)
+
+
+def read_recommendations(run_dir: Path) -> dict[str, list[list[Recommendation]]]:
+    """analyzer -> рекомендації кожного повтору (у порядку номера повтору)."""
+    return _read_reps(run_dir, _RECOMMENDATIONS_RE, _recommendations)

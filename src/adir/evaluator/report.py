@@ -32,6 +32,13 @@ METRIC_ROWS = (
     ("account_accuracy", "Атрибуція акаунта", True),
 )
 
+# Метрики реагування (recommender): (ключ, підпис, True якщо «частка» 0..1)
+RESPONSE_ROWS = (
+    ("containment_rate", "Containment (стримано кроків)", True),
+    ("collateral", "Collateral (хибні дії)", False),
+    ("n_recommendations", "Рекомендацій", False),
+)
+
 # Класифікація сценаріїв за контрастом покриття (косметична, для записки)
 SCENARIO_KIND = {
     "kerberoasting": "прогалина",
@@ -69,6 +76,17 @@ def _run_context(metrics: dict) -> dict:
         for t in techniques
     ]
 
+    # Реагування (recommender): None, якщо для аналізатора немає рекомендацій
+    resp = {a: metrics["analyzers"][a].get("response") for a in analyzers}
+    has_response = any(resp.values())
+    response_rows = [
+        {
+            "label": label,
+            "cells": [_fmt(resp[a].get(key) if resp[a] else None, ratio) for a in analyzers],
+        }
+        for key, label, ratio in RESPONSE_ROWS
+    ]
+
     n_runs = max((aggs[a]["n_runs"] for a in analyzers), default=0)
     return {
         "run_id": metrics["run_id"],
@@ -78,6 +96,8 @@ def _run_context(metrics: dict) -> dict:
         "analyzers": analyzers,
         "rows": rows,
         "technique_rows": tech_rows,
+        "has_response": has_response,
+        "response_rows": response_rows,
     }
 
 

@@ -78,6 +78,22 @@
       </tbody>
     </table>
     {% endif %}
+
+    {% if run.has_response %}
+    <table>
+      <thead>
+        <tr><th>Реагування (recommender)</th>{% for a in run.analyzers %}<th class="num">{{ a }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in run.response_rows %}
+        <tr>
+          <td class="metric">{{ row.label }}</td>
+          {% for cell in row.cells %}<td class="num">{{ cell }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
   </section>
   {% endfor %}
 

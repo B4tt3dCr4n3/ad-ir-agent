@@ -260,6 +260,18 @@ def evaluate(run_dir: RunDir) -> None:
     for name, ev in evaluations.items():
         cells = "  ".join(f"{_fmt(ev.aggregate.metrics[c]):>21}" for c in columns)
         typer.echo(f"{name:<12} {ev.aggregate.n_runs:>3}  {cells}")
+
+    # Реагування (recommender) — лише для аналізаторів, де є рекомендації
+    if any(ev.response for ev in evaluations.values()):
+        resp_cols = ("containment_rate", "collateral")
+        typer.echo("")
+        typer.echo(f"{'reagування':<12} {'N':>3}  " + "  ".join(f"{c:>21}" for c in resp_cols))
+        for name, ev in evaluations.items():
+            if not ev.response:
+                continue
+            cells = "  ".join(f"{_fmt(ev.response[c]):>21}" for c in resp_cols)
+            typer.echo(f"{name:<12} {len(ev.response_repeats or []):>3}  {cells}")
+
     typer.echo(f"Метрики: {path}")
 
 

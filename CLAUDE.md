@@ -31,7 +31,7 @@
 
 - Python 3.11+, керування залежностями через `uv` або `venv` + `pip`.
 - LLM: хмарна Claude через Anthropic API. Виклик моделі ізольований у тонкому адаптері `llm/` (Ollama/локальна модель НЕ реалізується, але адаптер лишає цю можливість відкритою).
-- Лабораторія: Ludus, блупринт `ludus/ad-elastic-caldera.yml` — копія `ad-elastic-range` з виправленнями (child-домен, SPN; ADR 0011). Керування через Ludus MCP. Агенти Caldera на всіх 4 Windows-хостах працюють від імені `darth.vader` (assumed breach; ADR 0014).
+- Лабораторія: Ludus, блупринт `ludus/ad-elastic-caldera.yml` — копія `ad-elastic-range` з виправленнями (child-домен, SPN; ADR 0011). Керування через Ludus MCP. Агенти Caldera працюють від імені привілейованого акаунта кожного домену: galactic (hoth, mustafar) — `galactic\darth.vader`, rebel (coruscant, tatooine) — `rebel\luke.skywalker` (assumed breach; ADR 0014).
 - Caldera REST API v2 (специфікація — на самому сервері, пункт меню «api docs»).
 - Elastic: Elasticsearch + Kibana + Fleet; доступ через офіційний Python-клієнт або HTTP.
 

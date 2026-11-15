@@ -3,6 +3,8 @@
     manifest.json, ground_truth.json      — orchestrator (або синтетика)
     events.ndjson, alerts.ndjson          — collect; заморожений знімок
     findings/<analyzer>/repNN.json        — analyze, по файлу на повтор
+    findings/<analyzer>/repNN.cost.json   — час і токени повтору (analyze; recommend —
+                                            repNN.recommendations.cost.json)
     metrics.json                          — evaluate
 
 Файли знімка й маніфест створюються ексклюзивно (режим "x"): заморожений знімок
@@ -15,11 +17,19 @@ import json
 import re
 from collections.abc import Iterable
 from pathlib import Path
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 from pydantic import BaseModel, TypeAdapter
 
-from adir.schemas import Alert, Event, Finding, GroundTruthStep, Recommendation, RunManifest
+from adir.schemas import (
+    Alert,
+    Event,
+    Finding,
+    GroundTruthStep,
+    Recommendation,
+    RunCost,
+    RunManifest,
+)
 
 MANIFEST = "manifest.json"
 GROUND_TRUTH = "ground_truth.json"
@@ -31,10 +41,18 @@ METRICS = "metrics.json"
 _ANALYZER_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _REPEAT_RE = re.compile(r"^rep(\d+)\.json$")
 _RECOMMENDATIONS_RE = re.compile(r"^rep(\d+)\.recommendations\.json$")
+# Вартість: analyze -> repNN.cost.json, recommend -> repNN.recommendations.cost.json
+CostStage = Literal["analyze", "recommend"]
+_COST_SUFFIX = {"analyze": ".cost.json", "recommend": ".recommendations.cost.json"}
+_COST_RE = {
+    "analyze": re.compile(r"^rep(\d+)\.cost\.json$"),
+    "recommend": re.compile(r"^rep(\d+)\.recommendations\.cost\.json$"),
+}
 
 _steps = TypeAdapter(list[GroundTruthStep])
 _findings = TypeAdapter(list[Finding])
 _recommendations = TypeAdapter(list[Recommendation])
+_cost = TypeAdapter(RunCost)
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -107,6 +125,17 @@ def write_recommendations(
     return path
 
 
+def write_cost(
+    run_dir: Path, analyzer: str, repeat: int, cost: RunCost, stage: CostStage = "analyze"
+) -> Path:
+    """Час і токени повтору поруч із його висновками (або рекомендаціями)."""
+    if not _ANALYZER_RE.match(analyzer):
+        raise ValueError(f"некоректна назва аналізатора: {analyzer!r}")
+    path = run_dir / FINDINGS_DIR / analyzer / f"rep{repeat:02d}{_COST_SUFFIX[stage]}"
+    _write_new(path, cost.model_dump_json(indent=2))
+    return path
+
+
 def _read_reps(run_dir: Path, pattern: re.Pattern, adapter: TypeAdapter):
     """analyzer -> список значень кожного повтору (у порядку номера повтору)."""
     root = run_dir / FINDINGS_DIR
@@ -130,3 +159,8 @@ def read_findings(run_dir: Path) -> dict[str, list[list[Finding]]]:
 def read_recommendations(run_dir: Path) -> dict[str, list[list[Recommendation]]]:
     """analyzer -> рекомендації кожного повтору (у порядку номера повтору)."""
     return _read_reps(run_dir, _RECOMMENDATIONS_RE, _recommendations)
+
+
+def read_costs(run_dir: Path, stage: CostStage = "analyze") -> dict[str, list[RunCost]]:
+    """analyzer -> вартість кожного повтору (у порядку номера повтору)."""
+    return _read_reps(run_dir, _COST_RE[stage], _cost)

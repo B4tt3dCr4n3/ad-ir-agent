@@ -1,7 +1,8 @@
-"""CLI `adir`: run-attack | collect | analyze | evaluate | report."""
+"""CLI `adir`: run-attack | collect | analyze | recommend | evaluate | report."""
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -16,6 +17,7 @@ from adir.collector.snapshot import (
     read_findings,
     read_ground_truth,
     read_manifest,
+    write_cost,
     write_findings,
     write_ground_truth,
     write_journal,
@@ -29,7 +31,8 @@ from adir.evaluator.matching import MatchingConfig
 from adir.evaluator.metrics import Summary
 from adir.evaluator.report import write_report
 from adir.llm import get_llm
-from adir.schemas import RunManifest
+from adir.llm.metering import Meter, MeteredLLM
+from adir.schemas import RunCost, RunManifest
 from adir.synthetic.generator import SCENARIOS, generate_run
 
 app = typer.Typer(
@@ -211,6 +214,18 @@ def _collect_elastic(
     typer.echo(f"{run_dir}: {len(events)} подій, {len(alerts)} алертів з Elastic")
 
 
+def _run_cost(llm: MeteredLLM | None, elapsed: float) -> RunCost:
+    """Підсумок повтору: фактичний wall-clock і usage з відповідей провайдера."""
+    m = llm.meter if llm is not None else Meter()
+    return RunCost(
+        model=m.model,
+        llm_calls=m.calls,
+        input_tokens=m.input_tokens,
+        output_tokens=m.output_tokens,
+        wall_seconds=round(elapsed, 3),
+    )
+
+
 @app.command()
 def analyze(
     run_dir: RunDir,
@@ -220,13 +235,17 @@ def analyze(
     """Прогнати аналізатор на замороженому знімку подій."""
     if analyzer not in ANALYZER_NAMES:
         raise typer.BadParameter(f"доступні аналізатори: {', '.join(ANALYZER_NAMES)}")
-    llm = get_llm() if analyzer in NEEDS_LLM else None
+    llm = MeteredLLM(get_llm()) if analyzer in NEEDS_LLM else None
     impl = build_analyzer(analyzer, llm)
     source = FilteredSource(FileSource(run_dir), EventFilterConfig.load(), read_manifest(run_dir))
     if impl.deterministic:
         repeats = 1
     for rep in range(1, repeats + 1):
+        if llm is not None:
+            llm.reset()
+        started = time.perf_counter()
         findings = impl.analyze(source, *source.window)
+        cost = _run_cost(llm, time.perf_counter() - started)
         try:
             path = write_findings(run_dir, analyzer, rep, findings)
         except FileExistsError as exc:
@@ -235,7 +254,11 @@ def analyze(
         run = getattr(impl, "last_run", None)
         if run is not None:
             write_journal(run_dir, analyzer, rep, run.journal())
-        typer.echo(f"{analyzer} rep{rep:02d}: {len(findings)} висновків -> {path}")
+        write_cost(run_dir, analyzer, rep, cost)
+        typer.echo(
+            f"{analyzer} rep{rep:02d}: {len(findings)} висновків, {cost.wall_seconds:.1f} с, "
+            f"{cost.input_tokens + cost.output_tokens} токенів -> {path}"
+        )
 
 
 def _fmt(summary: Summary) -> str:
@@ -243,6 +266,13 @@ def _fmt(summary: Summary) -> str:
         return "—"
     std = f" ± {summary.std:.2f}" if summary.std is not None else ""
     return f"{summary.mean:.2f}{std}"
+
+
+def _fmt_count(summary: Summary) -> str:
+    if summary.mean is None:
+        return "—"
+    std = f" ± {summary.std:.0f}" if summary.std is not None else ""
+    return f"{summary.mean:.0f}{std}"
 
 
 @app.command()
@@ -272,6 +302,25 @@ def evaluate(run_dir: RunDir) -> None:
             cells = "  ".join(f"{_fmt(ev.response[c]):>21}" for c in resp_cols)
             typer.echo(f"{name:<12} {len(ev.response_repeats or []):>3}  {cells}")
 
+    # Вартість (ADR 0015): час і токени за повтор — аналіз і, якщо є, рекомендації
+    if any(ev.cost for ev in evaluations.values()):
+        typer.echo("")
+        typer.echo(
+            f"{'вартість':<12} {'час аналізу, с':>21}  {'токенів аналізу':>21}"
+            f"  {'час recommend, с':>21}  {'токенів recommend':>21}"
+        )
+        for name, ev in evaluations.items():
+            if not ev.cost:
+                continue
+            rc = ev.recommend_cost or {}
+            cells = [
+                _fmt(ev.cost["wall_seconds"]),
+                _fmt_count(ev.cost["total_tokens"]),
+                _fmt(rc["wall_seconds"]) if rc else "—",
+                _fmt_count(rc["total_tokens"]) if rc else "—",
+            ]
+            typer.echo(f"{name:<12} " + "  ".join(f"{c:>21}" for c in cells))
+
     typer.echo(f"Метрики: {path}")
 
 
@@ -297,15 +346,22 @@ def recommend(
     findings = reps[repeat - 1]
 
     playbook = Playbook.load()
-    recommender = build_recommender(get_llm())
+    llm = MeteredLLM(get_llm())
+    recommender = build_recommender(llm)
+    started = time.perf_counter()
     recommendations = recommender.recommend(findings, playbook)
+    cost = _run_cost(llm, time.perf_counter() - started)
     try:
         path = write_recommendations(run_dir, analyzer, repeat, recommendations)
     except FileExistsError as exc:
         typer.echo(f"{exc}; рекомендації не перезаписуються.", err=True)
         raise typer.Exit(code=1) from exc
 
-    typer.echo(f"{analyzer} rep{repeat:02d}: {len(recommendations)} рекомендацій -> {path}")
+    write_cost(run_dir, analyzer, repeat, cost, stage="recommend")
+    typer.echo(
+        f"{analyzer} rep{repeat:02d}: {len(recommendations)} рекомендацій, "
+        f"{cost.wall_seconds:.1f} с, {cost.input_tokens + cost.output_tokens} токенів -> {path}"
+    )
     for rec in recommendations:
         hitl = " [потрібне підтвердження]" if rec.requires_confirmation else ""
         typer.echo(f"  • {rec.action_id} -> {rec.target or '—'}{hitl}")

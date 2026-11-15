@@ -39,6 +39,25 @@ RESPONSE_ROWS = (
     ("n_recommendations", "Рекомендацій", False),
 )
 
+# Вартість (ADR 0015): (стадія, ключ, підпис, знаків після коми)
+COST_ROWS = (
+    ("cost", "wall_seconds", "Час аналізу за прогін, с", 1),
+    ("cost", "total_tokens", "Токенів аналізу за прогін", 0),
+    ("cost", "llm_calls", "Викликів LLM за прогін", 1),
+    ("recommend_cost", "wall_seconds", "Час рекомендації, с", 1),
+    ("recommend_cost", "total_tokens", "Токенів рекомендації", 0),
+)
+
+
+def _fmt_num(summary: dict | None, digits: int) -> str:
+    if not summary or summary.get("mean") is None:
+        return "—"
+    body = f"{summary['mean']:.{digits}f}"
+    if summary.get("std") is not None:
+        body += f" ± {summary['std']:.{digits}f}"
+    return body
+
+
 # Клас покриття сценарію (стабільний слаг -> для CSS і підпису). «Очікувано» —
 # бо це гіпотеза про покриття правилами, яку перевіряємо емпірично (див. scope.md).
 COVERAGE_LABEL = {
@@ -96,6 +115,17 @@ def _run_context(metrics: dict) -> dict:
         for key, label, ratio in RESPONSE_ROWS
     ]
 
+    # Вартість: None, якщо прогони зроблено до обліку часу й токенів
+    entries = {a: metrics["analyzers"][a] for a in analyzers}
+    has_cost = any(e.get("cost") for e in entries.values())
+    cost_rows = [
+        {
+            "label": label,
+            "cells": [_fmt_num((entries[a].get(stage) or {}).get(key), d) for a in analyzers],
+        }
+        for stage, key, label, d in COST_ROWS
+    ]
+
     coverage = SCENARIO_COVERAGE.get(metrics["scenario"])
     n_runs = max((aggs[a]["n_runs"] for a in analyzers), default=0)
     return {
@@ -109,6 +139,8 @@ def _run_context(metrics: dict) -> dict:
         "technique_rows": tech_rows,
         "has_response": has_response,
         "response_rows": response_rows,
+        "has_cost": has_cost,
+        "cost_rows": cost_rows,
     }
 
 

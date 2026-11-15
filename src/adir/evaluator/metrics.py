@@ -12,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, fields
 
 from adir.evaluator.matching import MatchLevel, MatchResult
+from adir.schemas import RunCost
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,21 @@ def aggregate_response(runs: list[ResponseMetrics]) -> dict[str, Summary]:
     """Середнє ± std полів ResponseMetrics за N повторами."""
     names = [f.name for f in fields(ResponseMetrics)]
     return {name: summarize([getattr(r, name) for r in runs]) for name in names}
+
+
+# Поля вартості повтору для агрегації (total_tokens — похідне: вхід + вихід)
+COST_FIELDS = ("wall_seconds", "total_tokens", "input_tokens", "output_tokens", "llm_calls")
+
+
+def aggregate_cost(runs: list[RunCost]) -> dict[str, Summary]:
+    """Середнє ± std часу й токенів за N повторами (ADR 0015)."""
+
+    def value(run: RunCost, name: str) -> float:
+        if name == "total_tokens":
+            return run.input_tokens + run.output_tokens
+        return getattr(run, name)
+
+    return {name: summarize([value(r, name) for r in runs]) for name in COST_FIELDS}
 
 
 @dataclass(frozen=True)

@@ -95,6 +95,22 @@
       </tbody>
     </table>
     {% endif %}
+
+    {% if run.has_cost %}
+    <table>
+      <thead>
+        <tr><th>Вартість (час і токени)</th>{% for a in run.analyzers %}<th class="num">{{ a }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in run.cost_rows %}
+        <tr>
+          <td class="metric">{{ row.label }}</td>
+          {% for cell in row.cells %}<td class="num">{{ cell }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
   </section>
   {% endfor %}
 

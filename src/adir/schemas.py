@@ -105,6 +105,20 @@ class Recommendation(_Model):
     evidence_finding_index: int | None = None  # індекс Finding, що обґрунтував дію
 
 
+class RunCost(_Model):
+    """Вартість одного повтору (analyze або recommend): час і токени.
+
+    Замінює метрику «затримка рекомендації» (ADR 0015). Лише фактичні дані:
+    wall-clock кроку й usage з відповідей провайдера; модель — фактична з відповіді.
+    """
+
+    model: str | None = None  # None — LLM не викликався (rules, порожні висновки)
+    llm_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    wall_seconds: float
+
+
 class RunManifest(_Model):
     """Метадані прогону для відтворюваності."""
 

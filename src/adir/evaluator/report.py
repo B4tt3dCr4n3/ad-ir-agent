@@ -26,6 +26,7 @@ METRIC_ROWS = (
     ("strict_detection_rate", "Strict detection (повні збіги)", True),
     ("precision", "Precision", True),
     ("false_positives", "Хибні спрацювання", False),
+    ("false_alarm_rate", "FPR (частка прогонів із хибним висновком)", True),
     ("n_findings", "Усього висновків", False),
     ("host_accuracy", "Атрибуція хоста", True),
     ("source_host_accuracy", "Атрибуція хоста (сувора)", True),
@@ -36,6 +37,7 @@ METRIC_ROWS = (
 RESPONSE_ROWS = (
     ("containment_rate", "Containment (стримано кроків)", True),
     ("collateral", "Collateral (хибні дії)", False),
+    ("false_containment_rate", "FPR реагування (частка прогонів із хибним стримуванням)", True),
     ("n_recommendations", "Рекомендацій", False),
 )
 

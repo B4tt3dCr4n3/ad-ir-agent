@@ -114,13 +114,17 @@ def write_journal(run_dir: Path, analyzer: str, repeat: int, journal: list[dict]
     return path
 
 
+def recommendations_path(run_dir: Path, analyzer: str, repeat: int) -> Path:
+    return run_dir / FINDINGS_DIR / analyzer / f"rep{repeat:02d}.recommendations.json"
+
+
 def write_recommendations(
     run_dir: Path, analyzer: str, repeat: int, recommendations: list[Recommendation]
 ) -> Path:
     """Рекомендації стримування поруч із висновками повтору, що їх породили."""
     if not _ANALYZER_RE.match(analyzer):
         raise ValueError(f"некоректна назва аналізатора: {analyzer!r}")
-    path = run_dir / FINDINGS_DIR / analyzer / f"rep{repeat:02d}.recommendations.json"
+    path = recommendations_path(run_dir, analyzer, repeat)
     _write_new(path, _recommendations.dump_json(recommendations, indent=2).decode())
     return path
 

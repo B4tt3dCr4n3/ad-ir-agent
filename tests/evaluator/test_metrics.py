@@ -54,3 +54,13 @@ def test_aggregate_repeats():
     assert agg.metrics["detection_rate"].mean == pytest.approx(2 / 3)
     assert agg.metrics["precision"].n == 2
     assert agg.per_technique["T1558.003"].n == 3
+
+
+def test_false_alarm_rate():
+    # benign-повтор (усі Finding хибні) + два чисті (0 хибних) -> FPR = 1/3
+    benign = compute_run_metrics(match([], [finding()], CFG))
+    clean = compute_run_metrics(match([step()], [finding()], CFG))
+    agg = aggregate([benign, clean, clean])
+    assert agg.metrics["false_alarm_rate"].mean == pytest.approx(1 / 3)
+    # на чистому benign-наборі (усі 3 повтори хибні) FPR = 1.0
+    assert aggregate([benign, benign]).metrics["false_alarm_rate"].mean == 1.0

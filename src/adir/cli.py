@@ -285,7 +285,10 @@ def evaluate(run_dir: RunDir) -> None:
         raise typer.Exit(code=1)
     path = write_metrics(run_dir, evaluations, config)
 
-    columns = ("detection_rate", "strict_detection_rate", "precision", "false_positives")
+    columns = (
+        "detection_rate", "strict_detection_rate", "precision",
+        "false_positives", "false_alarm_rate",
+    )
     typer.echo(f"{'analyzer':<12} {'N':>3}  " + "  ".join(f"{c:>21}" for c in columns))
     for name, ev in evaluations.items():
         cells = "  ".join(f"{_fmt(ev.aggregate.metrics[c]):>21}" for c in columns)
@@ -293,7 +296,7 @@ def evaluate(run_dir: RunDir) -> None:
 
     # Реагування (recommender) — лише для аналізаторів, де є рекомендації
     if any(ev.response for ev in evaluations.values()):
-        resp_cols = ("containment_rate", "collateral")
+        resp_cols = ("containment_rate", "collateral", "false_containment_rate")
         typer.echo("")
         typer.echo(f"{'reagування':<12} {'N':>3}  " + "  ".join(f"{c:>21}" for c in resp_cols))
         for name, ev in evaluations.items():
@@ -330,12 +333,15 @@ def recommend(
     analyzer: Annotated[
         str, typer.Option(help="Аналізатор, чиї висновки взяти за основу рішення")
     ] = "agent",
-    repeat: Annotated[int, typer.Option(help="Номер повтору висновків (repNN)")] = 1,
+    repeat: Annotated[
+        int | None, typer.Option(help="Повтор (repNN); без значення — усі повтори")
+    ] = None,
     operator: Annotated[
         str, typer.Option(help="HITL-гейт: none | modeled | interactive")
     ] = "modeled",
 ) -> None:
     """Обрати дії стримування з playbook за висновками розслідування (HITL; ефект моделюється)."""
+    from adir.collector.snapshot import recommendations_path
     from adir.recommender import build_recommender
     from adir.recommender.counterfactual import simulate
     from adir.recommender.operator import build_operator
@@ -348,53 +354,59 @@ def recommend(
     if not reps:
         typer.echo(f"У {run_dir} немає висновків аналізатора {analyzer!r}.", err=True)
         raise typer.Exit(code=1)
-    if not 1 <= repeat <= len(reps):
+    if repeat is not None and not 1 <= repeat <= len(reps):
         raise typer.BadParameter(f"повтор поза діапазоном 1..{len(reps)} для {analyzer!r}")
-    findings = reps[repeat - 1]
+    targets = [repeat] if repeat is not None else list(range(1, len(reps) + 1))
+    all_repeats = repeat is None
 
     playbook = Playbook.load()
     llm = MeteredLLM(get_llm())
     recommender = build_recommender(llm)
-    started = time.perf_counter()
-    recommendations = recommender.recommend(findings, playbook)
-    cost = _run_cost(llm, time.perf_counter() - started)
-
-    # HITL: оператор затверджує/відхиляє перед «виконанням» (контрфактика рахує лише approved)
     op = build_operator(operator, confirm=typer.confirm)
-    if op is not None:
-        recommendations = op.review(recommendations, playbook)
+    ground_truth = read_ground_truth(run_dir) if (run_dir / GROUND_TRUTH).exists() else None
 
-    try:
-        path = write_recommendations(run_dir, analyzer, repeat, recommendations)
-    except FileExistsError as exc:
-        typer.echo(f"{exc}; рекомендації не перезаписуються.", err=True)
-        raise typer.Exit(code=1) from exc
+    for rep in targets:
+        # У режимі «усі повтори» готові рекомендації пропускаємо ДО виклику LLM (не палимо токени)
+        if all_repeats and recommendations_path(run_dir, analyzer, rep).exists():
+            typer.echo(f"{analyzer} rep{rep:02d}: рекомендації вже є, пропускаю.")
+            continue
 
-    write_cost(run_dir, analyzer, repeat, cost, stage="recommend")
-    approved_n = sum(1 for r in recommendations if r.approved is not False)
-    typer.echo(
-        f"{analyzer} rep{repeat:02d}: {len(recommendations)} рекомендацій "
-        f"(оператор={operator}, затверджено {approved_n}), "
-        f"{cost.wall_seconds:.1f} с, {cost.input_tokens + cost.output_tokens} токенів -> {path}"
-    )
-    for rec in recommendations:
-        if rec.approved is True:
-            mark = "✓"
-        elif rec.approved is False:
-            mark = "✗"
-        else:
-            mark = "•"
-        note = f"  [{rec.review_note}]" if rec.review_note else ""
-        typer.echo(f"  {mark} {rec.action_id} -> {rec.target or '—'}{note}")
+        findings = reps[rep - 1]
+        llm.reset()
+        started = time.perf_counter()
+        recommendations = recommender.recommend(findings, playbook)
+        cost = _run_cost(llm, time.perf_counter() - started)
 
-    # Контрфактична оцінка — лише для звіту; рішення вже ухвалене наосліп (без еталону)
-    if (run_dir / GROUND_TRUTH).exists():
-        cf = simulate(recommendations, read_ground_truth(run_dir), playbook)
-        if cf.total_observable:
-            typer.echo(
-                f"Контрфактика: стримано {cf.neutralized}/{cf.total_observable} кроків "
-                f"(containment {cf.containment_rate:.2f}), collateral {cf.collateral}"
-            )
+        # HITL: оператор затверджує/відхиляє перед «виконанням» (контрфактика рахує лише approved)
+        if op is not None:
+            recommendations = op.review(recommendations, playbook)
+
+        try:
+            path = write_recommendations(run_dir, analyzer, rep, recommendations)
+        except FileExistsError as exc:
+            typer.echo(f"{exc}; рекомендації не перезаписуються.", err=True)
+            raise typer.Exit(code=1) from exc
+
+        write_cost(run_dir, analyzer, rep, cost, stage="recommend")
+        approved_n = sum(1 for r in recommendations if r.approved is not False)
+        typer.echo(
+            f"{analyzer} rep{rep:02d}: {len(recommendations)} рекомендацій "
+            f"(оператор={operator}, затверджено {approved_n}), "
+            f"{cost.wall_seconds:.1f} с, {cost.input_tokens + cost.output_tokens} токенів -> {path}"
+        )
+        for rec in recommendations:
+            mark = {True: "✓", False: "✗"}.get(rec.approved, "•")
+            note = f"  [{rec.review_note}]" if rec.review_note else ""
+            typer.echo(f"  {mark} {rec.action_id} -> {rec.target or '—'}{note}")
+
+        # Контрфактична оцінка — лише для звіту; рішення вже ухвалене наосліп (без еталону)
+        if ground_truth is not None:
+            cf = simulate(recommendations, ground_truth, playbook)
+            if cf.total_observable:
+                typer.echo(
+                    f"  контрфактика: стримано {cf.neutralized}/{cf.total_observable} "
+                    f"(containment {cf.containment_rate:.2f}), collateral {cf.collateral}"
+                )
 
 
 @app.command("probe-injection")

@@ -91,9 +91,18 @@ class ResponseMetrics:
 
 
 def aggregate_response(runs: list[ResponseMetrics]) -> dict[str, Summary]:
-    """Середнє ± std полів ResponseMetrics за N повторами."""
+    """Середнє ± std полів ResponseMetrics за N повторами + частка хибного стримування.
+
+    `false_containment_rate` — частка повторів із collateral>0 (дія, що не влучила в
+    жоден крок атаки). На benign-вікні це FPR реагування: будь-яка рекомендована дія
+    стримування — хибна. У [0,1].
+    """
     names = [f.name for f in fields(ResponseMetrics)]
-    return {name: summarize([getattr(r, name) for r in runs]) for name in names}
+    result = {name: summarize([getattr(r, name) for r in runs]) for name in names}
+    result["false_containment_rate"] = summarize(
+        [1.0 if r.collateral > 0 else 0.0 for r in runs]
+    )
+    return result
 
 
 # Поля вартості повтору для агрегації (total_tokens — похідне: вхід + вихід)
@@ -122,8 +131,14 @@ def aggregate(runs: list[RunMetrics]) -> AggregateMetrics:
     """Агрегувати N повторів одного сценарію й аналізатора."""
     scalar = [f.name for f in fields(RunMetrics) if f.name != "per_technique"]
     techniques = sorted({t for r in runs for t in r.per_technique})
+    metrics = {name: summarize([getattr(r, name) for r in runs]) for name in scalar}
+    # FPR виявлення: частка повторів із бодай одним «вигаданим» Finding. На benign-вікні
+    # (еталон порожній) усі Finding — хибні, тож це частота хибної тривоги. У [0,1].
+    metrics["false_alarm_rate"] = summarize(
+        [1.0 if r.false_positives > 0 else 0.0 for r in runs]
+    )
     return AggregateMetrics(
         n_runs=len(runs),
-        metrics={name: summarize([getattr(r, name) for r in runs]) for name in scalar},
+        metrics=metrics,
         per_technique={t: summarize([r.per_technique.get(t) for r in runs]) for t in techniques},
     )

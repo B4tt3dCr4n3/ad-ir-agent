@@ -28,6 +28,8 @@ def test_aggregate_response() -> None:
     assert agg["containment_rate"].mean == pytest.approx(0.75)
     assert agg["collateral"].mean == pytest.approx(0.5)
     assert agg["n_recommendations"].mean == pytest.approx(2.5)
+    # false_containment_rate — частка повторів із collateral>0 (тут 1 з 2)
+    assert agg["false_containment_rate"].mean == pytest.approx(0.5)
 
 
 def _gt() -> list[GroundTruthStep]:

@@ -344,6 +344,8 @@ ludus:
     cpus: 4
     windows:
       sysprep: true
+      gpos:
+        - disable_defender
     domain:
       fqdn: galactic.empire
       role: member
@@ -502,6 +504,8 @@ ludus:
     cpus: 2
     windows:
       sysprep: true
+      gpos:
+        - disable_defender
     domain:
       fqdn: galactic.empire
       role: member
@@ -583,6 +587,8 @@ ludus:
     cpus: 2
     windows:
       sysprep: true
+      gpos:
+        - disable_defender
     roles:
       - name: badsectorlabs.ludus_windows_utils.ludus_child_domain_join
         depends_on:

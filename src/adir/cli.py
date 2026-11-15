@@ -331,11 +331,18 @@ def recommend(
         str, typer.Option(help="Аналізатор, чиї висновки взяти за основу рішення")
     ] = "agent",
     repeat: Annotated[int, typer.Option(help="Номер повтору висновків (repNN)")] = 1,
+    operator: Annotated[
+        str, typer.Option(help="HITL-гейт: none | modeled | interactive")
+    ] = "modeled",
 ) -> None:
     """Обрати дії стримування з playbook за висновками розслідування (HITL; ефект моделюється)."""
     from adir.recommender import build_recommender
     from adir.recommender.counterfactual import simulate
+    from adir.recommender.operator import build_operator
     from adir.recommender.playbook import Playbook
+
+    if operator not in ("none", "modeled", "interactive"):
+        raise typer.BadParameter("оператор: none | modeled | interactive")
 
     reps = read_findings(run_dir).get(analyzer)
     if not reps:
@@ -351,6 +358,12 @@ def recommend(
     started = time.perf_counter()
     recommendations = recommender.recommend(findings, playbook)
     cost = _run_cost(llm, time.perf_counter() - started)
+
+    # HITL: оператор затверджує/відхиляє перед «виконанням» (контрфактика рахує лише approved)
+    op = build_operator(operator, confirm=typer.confirm)
+    if op is not None:
+        recommendations = op.review(recommendations, playbook)
+
     try:
         path = write_recommendations(run_dir, analyzer, repeat, recommendations)
     except FileExistsError as exc:
@@ -358,13 +371,21 @@ def recommend(
         raise typer.Exit(code=1) from exc
 
     write_cost(run_dir, analyzer, repeat, cost, stage="recommend")
+    approved_n = sum(1 for r in recommendations if r.approved is not False)
     typer.echo(
-        f"{analyzer} rep{repeat:02d}: {len(recommendations)} рекомендацій, "
+        f"{analyzer} rep{repeat:02d}: {len(recommendations)} рекомендацій "
+        f"(оператор={operator}, затверджено {approved_n}), "
         f"{cost.wall_seconds:.1f} с, {cost.input_tokens + cost.output_tokens} токенів -> {path}"
     )
     for rec in recommendations:
-        hitl = " [потрібне підтвердження]" if rec.requires_confirmation else ""
-        typer.echo(f"  • {rec.action_id} -> {rec.target or '—'}{hitl}")
+        if rec.approved is True:
+            mark = "✓"
+        elif rec.approved is False:
+            mark = "✗"
+        else:
+            mark = "•"
+        note = f"  [{rec.review_note}]" if rec.review_note else ""
+        typer.echo(f"  {mark} {rec.action_id} -> {rec.target or '—'}{note}")
 
     # Контрфактична оцінка — лише для звіту; рішення вже ухвалене наосліп (без еталону)
     if (run_dir / GROUND_TRUTH).exists():

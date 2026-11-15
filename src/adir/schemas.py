@@ -103,6 +103,10 @@ class Recommendation(_Model):
     rationale: str = ""
     requires_confirmation: bool = True  # HITL: без явного підтвердження не «виконується»
     evidence_finding_index: int | None = None  # індекс Finding, що обґрунтував дію
+    # Рішення оператора (HITL): True — затверджено, False — відхилено, None — не розглядали.
+    # Контрфактика «виконує» дію, лише якщо approved is not False (None=сумісність зі старим).
+    approved: bool | None = None
+    review_note: str = ""  # хто/як ухвалив (напр. «modeled: no-evidence» або «interactive»)
 
 
 class RunCost(_Model):

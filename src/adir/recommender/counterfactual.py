@@ -52,6 +52,8 @@ def simulate(
     neutralized_ids: set[str] = set()
     collateral = 0
     for rec in recommendations:
+        if rec.approved is False:
+            continue  # HITL: оператор відхилив дію -> не «виконується»
         action = playbook.get(rec.action_id)
         if action is None or action.target_scope == "none":
             continue  # no_action / невідома дія нічого не стримує

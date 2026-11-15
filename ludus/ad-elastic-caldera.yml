@@ -164,6 +164,11 @@ ludus:
         depends_on:
           - vm_name: "{{ range_id }}-caldera"
             role: frack113.ludus_caldera_server
+      # Sysmon ProcessAccess (event 10) for lsass — telemetry parity (ADR 0012)
+      - name: adir_sysmon_processaccess
+        depends_on:
+          - vm_name: "{{ range_id }}-DC01"
+            role: badsectorlabs.ludus_elastic_agent
       # Run the agent as galactic\darth.vader via scheduled task (ADR 0014)
       - name: adir_caldera_agent_runas
         depends_on:
@@ -377,6 +382,11 @@ ludus:
             role: frack113.ludus_caldera_server
           - vm_name: "{{ range_id }}-SRV01"
             role: badsectorlabs.ludus_windows_utils.ludus_child_domain
+      # Sysmon ProcessAccess (event 10) for lsass — telemetry parity (ADR 0012)
+      - name: adir_sysmon_processaccess
+        depends_on:
+          - vm_name: "{{ range_id }}-SRV01"
+            role: badsectorlabs.ludus_elastic_agent
       # Run the agent as rebel\luke.skywalker via scheduled task (ADR 0014)
       - name: adir_caldera_agent_runas
         depends_on:
@@ -510,6 +520,11 @@ ludus:
         depends_on:
           - vm_name: "{{ range_id }}-caldera"
             role: frack113.ludus_caldera_server
+      # Sysmon ProcessAccess (event 10) for lsass — telemetry parity (ADR 0012)
+      - name: adir_sysmon_processaccess
+        depends_on:
+          - vm_name: "{{ range_id }}-SRV02"
+            role: badsectorlabs.ludus_elastic_agent
       # Run the agent as galactic\darth.vader via scheduled task (ADR 0014)
       - name: adir_caldera_agent_runas
         depends_on:
@@ -589,6 +604,11 @@ ludus:
         depends_on:
           - vm_name: "{{ range_id }}-caldera"
             role: frack113.ludus_caldera_server
+      # Sysmon ProcessAccess (event 10) for lsass — telemetry parity (ADR 0012)
+      - name: adir_sysmon_processaccess
+        depends_on:
+          - vm_name: "{{ range_id }}-SRV03"
+            role: badsectorlabs.ludus_elastic_agent
       # Run the agent as rebel\luke.skywalker via scheduled task (ADR 0014)
       - name: adir_caldera_agent_runas
         depends_on:

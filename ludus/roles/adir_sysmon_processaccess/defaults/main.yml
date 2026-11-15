@@ -1,0 +1,11 @@
+---
+# adir_sysmon_processaccess — увімкнути Sysmon ProcessAccess (event 10) для lsass
+# (ADR 0012, паритет телеметрії: SwiftOnSecurity лишає ProcessAccess порожнім, тож
+# LLM не бачить дампа lsass). Логує доступ до lsass.exe, ВИКЛЮЧАЮЧИ відомих
+# легітимних читачів (Elastic, системні процеси) — інакше ~8-23k подій/хв.
+# Лише налаштування телеметрії лабораторії — жодної атакувальної логіки.
+# Виконувати ПІСЛЯ встановлення Sysmon (ludus_elastic_install_sysmon: true).
+# Дзеркало ludus/apply-sysmon-processaccess.ps1.
+
+adir_sysmon_config_path: 'C:\Program Files (x86)\Sysmon\Sysmon.xml'
+adir_sysmon_exe_path: 'C:\Program Files (x86)\Sysmon\Sysmon.exe'

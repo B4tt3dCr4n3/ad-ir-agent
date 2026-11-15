@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  role_name: adir_sysmon_processaccess
+  namespace: adir
+  author: adir (AD Investigation & Response thesis)
+  description: Enable Sysmon ProcessAccess (event 10) for lsass, excluding known-good readers (telemetry parity, ADR 0012)
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Windows
+      versions:
+        - all
+  galaxy_tags:
+    - windows
+    - sysmon
+dependencies: []

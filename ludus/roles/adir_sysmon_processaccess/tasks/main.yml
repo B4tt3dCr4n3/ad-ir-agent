@@ -1,0 +1,41 @@
+---
+# Ідемпотентно: регекс замінює ВЕСЬ RuleGroup ProcessAccess (якір — унікальний
+# коментар event 10) на правило ADIR. Повторний запуск дає той самий вміст -> no-op.
+
+- name: Enable Sysmon ProcessAccess (event 10) for lsass, excluding known readers
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $path = '{{ adir_sysmon_config_path }}'
+      $exe  = '{{ adir_sysmon_exe_path }}'
+      if (-not (Test-Path $path)) {
+        throw "Sysmon config not found: $path (install Sysmon before this role)"
+      }
+      $clean = @'
+      <!--SYSMON EVENT ID 10 : INTER-PROCESS ACCESS [ProcessAccess]-->
+        <RuleGroup name="" groupRelation="or">
+          <ProcessAccess onmatch="exclude"> <!-- ADIR-lsass: drop known-good lsass readers -->
+            <SourceImage condition="contains">\Elastic\</SourceImage>
+            <SourceImage condition="end with">MsMpEng.exe</SourceImage>
+            <SourceImage condition="end with">\svchost.exe</SourceImage>
+            <SourceImage condition="end with">\wininit.exe</SourceImage>
+            <SourceImage condition="end with">\csrss.exe</SourceImage>
+            <SourceImage condition="end with">\services.exe</SourceImage>
+            <SourceImage condition="end with">\lsass.exe</SourceImage>
+            <SourceImage condition="end with">\wmiprvse.exe</SourceImage>
+          </ProcessAccess>
+          <ProcessAccess onmatch="include"> <!-- ADIR-lsass -->
+            <TargetImage name="ADIR-lsass" condition="image">lsass.exe</TargetImage>
+          </ProcessAccess>
+        </RuleGroup>
+      '@
+      $orig = Get-Content $path -Raw
+      $pattern = '(?s)<!--SYSMON EVENT ID 10 : INTER-PROCESS ACCESS \[ProcessAccess\]-->.*?</RuleGroup>'
+      $new = [regex]::Replace($orig, $pattern, $clean, 1)
+      if ($new -eq $orig) {
+        $Ansible.Changed = $false
+      } else {
+        [System.IO.File]::WriteAllText($path, $new)
+        & $exe -c $path | Out-Null   # перезавантажити конфіг у драйвер Sysmon
+        $Ansible.Changed = $true
+      }

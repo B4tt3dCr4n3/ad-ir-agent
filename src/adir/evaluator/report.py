@@ -18,7 +18,7 @@ from adir.collector.snapshot import METRICS
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 
 # Порядок аналізаторів у таблицях: baseline -> LLM
-ANALYZER_ORDER = ("rules", "single_pass", "agent")
+ANALYZER_ORDER = ("rules", "single_pass", "agent", "hybrid")
 
 # Метрики для таблиці прогону: (ключ у metrics, підпис, True якщо «частка» 0..1)
 METRIC_ROWS = (

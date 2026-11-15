@@ -58,6 +58,7 @@ class AgentRun:
     steps: list[Step] = field(default_factory=list)
     submitted: bool = False
     hit_step_limit: bool = False
+    triggered: bool = True  # False — hybrid не запускали (немає алертів SIEM у вікні)
 
     def journal(self) -> list[dict]:
         return [
@@ -83,12 +84,20 @@ class AgentAnalyzer:
     def _system(self) -> str:
         return SYSTEM.format(techniques=describe(sorted(ATTACK_TECHNIQUES)))
 
+    def _should_run(self, source: EventSource, start: datetime, end: datetime) -> bool:
+        """Чи запускати розслідування взагалі. Агент — завжди; hybrid — лише за тригером."""
+        return True
+
+    def _initial_message(self, source: EventSource, start: datetime, end: datetime) -> str:
+        return INITIAL.format(start=start.isoformat(), end=end.isoformat())
+
     def analyze(self, source: EventSource, start: datetime, end: datetime) -> list[Finding]:
+        if not self._should_run(source, start, end):
+            self.last_run = AgentRun(findings=[], triggered=False)
+            return []
         tools = EventTools(source, start, end)
         system = self._system()
-        transcript: list[Msg] = [
-            Msg(role="user", text=INITIAL.format(start=start.isoformat(), end=end.isoformat()))
-        ]
+        transcript: list[Msg] = [Msg(role="user", text=self._initial_message(source, start, end))]
         run = AgentRun(findings=[])
 
         for i in range(1, self._max_steps + 1):
@@ -105,7 +114,7 @@ class AgentAnalyzer:
             transcript.append(Msg(role="assistant", text=result.text, tool_uses=result.tool_uses))
             submit = next((tu for tu in result.tool_uses if tu.name == SUBMIT_TOOL), None)
             if submit is not None:
-                run.findings = _parse_submit(submit)
+                run.findings = _parse_submit(submit, self.name)
                 run.submitted = True
                 break
             transcript.append(
@@ -129,11 +138,11 @@ def _run_tools(tools: EventTools, tool_uses: list[ToolUse]) -> list[tuple[str, s
     return results
 
 
-def _parse_submit(submit: ToolUse) -> list[Finding]:
+def _parse_submit(submit: ToolUse, analyzer: str = "agent") -> list[Finding]:
     raws = []
     for item in submit.input.get("findings", []):
         try:
             raws.append(RawFinding.model_validate(item))
         except ValueError:
             continue
-    return to_findings("agent", raws)
+    return to_findings(analyzer, raws)

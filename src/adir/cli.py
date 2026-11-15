@@ -229,7 +229,7 @@ def _run_cost(llm: MeteredLLM | None, elapsed: float) -> RunCost:
 @app.command()
 def analyze(
     run_dir: RunDir,
-    analyzer: Annotated[str, typer.Option(help="rules | single_pass | agent")],
+    analyzer: Annotated[str, typer.Option(help="rules | single_pass | agent | hybrid")],
     repeats: Annotated[int, typer.Option(help="Кількість повторів для LLM-аналізаторів")] = 5,
 ) -> None:
     """Прогнати аналізатор на замороженому знімку подій."""

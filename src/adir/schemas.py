@@ -79,7 +79,7 @@ class Alert(_Model):
 class Finding(_Model):
     """Висновок аналізатора: заявлена техніка з атрибуцією та доказами."""
 
-    analyzer: str  # rules | single_pass | agent
+    analyzer: str  # rules | single_pass | agent | hybrid
     technique_id: TechniqueId
     timestamp: AwareDatetime
     host: str | None = None

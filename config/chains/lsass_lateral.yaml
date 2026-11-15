@@ -6,16 +6,18 @@ name: lsass_lateral
 description: LSASS dump (T1003.001) -> SMB lateral (T1021.002); Sysmon10/4656 + 4624 t3
 group: red
 source_id: "3f684b16-4194-5f6d-84dd-62ecb6f5e12a"  # Caldera fact source adir-lab
-# account — для ЕТАЛОНУ (не передається аналізаторам): виконавець кроку, відомий з
-# параметризації лабораторії і підтверджений емпірично у знімку. Дамп виконує
-# локальний агент sandcat у контексті SYSTEM; латерал автентифікується на цілі
-# скомпрометованим доменним акаунтом darth.vader (4624 type 3 на mustafar).
+# Передумови й актор — для ЕТАЛОНУ (не передаються аналізаторам), перевіряються за даними
+# Caldera (ADR 0016). Дамп lsass потребує адмін-прав (requires_elevated); account=null, тож
+# актор береться з ідентичності агента (під єдиним darth.vader — усюди darth.vader). Латерал
+# передає ЯВНІ креди darth.vader (fact source), тож виконується з будь-якого агента —
+# requires_domain НЕ ставимо; актор = darth.vader (логон на цілі).
 steps:
   - ability_id: "35d92515122effdd73801c6ac3021da7"  # Dump LSASS via comsvcs.dll
-    account: SYSTEM
+    account: null
+    requires_elevated: true
     observable: true
-    note: "T1003.001; Sysmon 10 / 4656 на lsass (локально, контекст SYSTEM)"
-  - ability_id: "40161ad0-75bd-11e9-b475-0800200c9a66"  # Net use (fact-driven)
+    note: "T1003.001; Sysmon 10 / 4656 на lsass (локально; потребує адмін-прав)"
+  - ability_id: "40161ad0-75bd-11e9-b475-0800200c9a66"  # Net use (fact-driven, явні креди)
     account: darth.vader
     target_host: mustafar
     observable: true

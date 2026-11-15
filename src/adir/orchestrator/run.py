@@ -68,7 +68,13 @@ def run_chain(
     finally:
         client.delete_adversary(adversary_id)
 
-    steps = links_to_steps(op, run_id, chain.annotations())
+    # exit_code потрібен лише для неоднозначних status>0 link-ів (виконано vs невдалий старт)
+    exit_codes = {
+        link["id"]: client.link_exit_code(operation_id, link["id"])
+        for link in op.get("chain", [])
+        if (link.get("status") or 0) > 0 and link.get("id")
+    }
+    steps = links_to_steps(op, run_id, chain.annotations(), exit_codes)
     start = _parse_time(op.get("start")) or datetime.now(UTC)
     ends = [s.end for s in steps] or [start]
     from datetime import timedelta

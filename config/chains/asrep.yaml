@@ -9,9 +9,11 @@ group: red
 steps:
   - ability_id: "e0c75b4cc32124ef4c61508694fd0808"  # Get-DomainUser with PowerView (discovery)
     account: null
+    requires_domain: true
     observable: false   # LDAP-енумерація, низький сигнал — не в еталоні
     note: "T1558.004 discovery; пошук акаунтів DONT_REQ_PREAUTH"
   - ability_id: "52928f462ea8f5fa617aa8c815f5598b"  # in-memory PowerSharpPack Invoke-Rubeus asreproast
-    account: agent.kallus
+    account: null          # актор = ідентичність агента (ADR 0016); жертва (у 4768) — agent.kallus
+    requires_domain: true
     observable: true
-    note: "T1558.004; 4768 без преаутентифікації для agent.kallus"
+    note: "T1558.004; 4768 без преаутентифікації; роастована жертва — agent.kallus (не актор)"

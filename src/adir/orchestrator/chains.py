@@ -19,9 +19,13 @@ class ChainStep(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ability_id: str
-    account: str | None = None  # атакувальний/цільовий акаунт (для еталону)
+    account: str | None = None  # актор; None -> береться з ідентичності агента (ADR 0016)
     target_host: str | None = None  # для віддалених технік (PsExec, DCSync)
     observable: bool = True  # False — крок без слідів у логах (офлайн-крекінг)
+    # Передумови виконання (перевіряються за даними Caldera, не за телеметрією): крок без
+    # них не потрапляє в еталон (ADR 0016).
+    requires_elevated: bool = False  # напр. дамп lsass потребує адмін-прав
+    requires_domain: bool = False  # напр. Kerberos-операції потребують доменної ідентичності
     note: str = ""
 
 
@@ -45,6 +49,8 @@ class Chain(BaseModel):
                 "account": s.account,
                 "target_host": s.target_host,
                 "observable": s.observable,
+                "requires_elevated": s.requires_elevated,
+                "requires_domain": s.requires_domain,
             }
             for s in self.steps
         }

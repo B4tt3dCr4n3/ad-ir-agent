@@ -48,6 +48,9 @@ class FakeCaldera:
         }
         return self._op
 
+    def link_exit_code(self, operation_id, link_id):
+        return 0
+
     def get_operation(self, op_id):
         # на наступному опитуванні операція завершена й link успішний
         self._op = {

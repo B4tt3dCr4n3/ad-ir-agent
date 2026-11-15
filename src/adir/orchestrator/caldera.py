@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 from datetime import UTC, datetime
 from typing import Any
@@ -44,40 +46,97 @@ def paw_to_host(operation: dict) -> dict[str, str]:
     return hosts
 
 
-def links_to_steps(
-    operation: dict, run_id: str, annotations: dict[str, dict] | None = None
-) -> list[GroundTruthStep]:
-    """Успішні link-и операції -> кроки еталону.
+def paw_to_identity(operation: dict) -> dict[str, dict]:
+    """paw агента -> {username, privilege} (з host_group операції)."""
+    return {
+        a.get("paw"): {"username": a.get("username"), "privilege": a.get("privilege")}
+        for a in operation.get("host_group", [])
+    }
 
-    annotations: ability_id -> {account?, target_host?, observable?} з визначення
-    ланцюга (атакувальний/цільовий акаунт відомий з параметризації, не з виводу).
+
+def _account_name(username: str | None) -> str | None:
+    """DOMAIN\\user -> user; NT AUTHORITY\\SYSTEM -> SYSTEM."""
+    if not username:
+        return None
+    return username.rsplit("\\", 1)[-1]
+
+
+def _is_domain_identity(username: str | None, host: str) -> bool:
+    """Доменна ідентичність (а не локальний акаунт машини).
+
+    SYSTEM/NT AUTHORITY на domain-joined хості діє в мережі як машинний (доменний)
+    акаунт. Локальний акаунт має домен, що збігається з іменем хоста.
+    """
+    if not username:
+        return False
+    domain = username.split("\\", 1)[0] if "\\" in username else ""
+    if domain.upper() == "NT AUTHORITY":
+        return True
+    return bool(domain) and domain.casefold() != host.split(".", 1)[0].casefold()
+
+
+def _preconditions_met(ann: dict, identity: dict, host: str) -> bool:
+    """Чи має агент передумови, потрібні abilty (привілеї/доменність)."""
+    if ann.get("requires_elevated") and identity.get("privilege") != "Elevated":
+        return False
+    if ann.get("requires_domain") and not _is_domain_identity(identity.get("username"), host):
+        return False
+    return True
+
+
+def _executed(status: int | None, exit_code: int | None) -> bool:
+    """Чи крок реально виконався (за даними Caldera, не за телеметрією).
+
+    status 0 — успіх. status >0 — виконано лише якщо процес завершився (exit_code
+    не вказує на невдалий старт, напр. PSH-Kerberoasting лишає status=1 через stderr
+    при exit_code 0). Негативні стани й невдалий старт (fork/exec) не йдуть у еталон.
+    """
+    if status is None or status < 0:
+        return False
+    if status == 0:
+        return True
+    return exit_code is not None and exit_code >= 0
+
+
+def links_to_steps(
+    operation: dict,
+    run_id: str,
+    annotations: dict[str, dict] | None = None,
+    exit_codes: dict[str, int | None] | None = None,
+) -> list[GroundTruthStep]:
+    """Виконані link-и операції -> кроки еталону (ADR 0016).
+
+    annotations: ability_id -> {account?, target_host?, observable?, requires_elevated?,
+    requires_domain?}. account=None -> актор береться з ідентичності агента Caldera.
+    exit_codes: link id -> exit_code (для перевірки status>0); потрібен лише для них.
+    Крок іде в еталон, лише якщо він виконався і агент мав передумови ability.
     """
     annotations = annotations or {}
+    exit_codes = exit_codes or {}
     hosts = paw_to_host(operation)
+    identities = paw_to_identity(operation)
     steps = []
     for i, link in enumerate(operation.get("chain", []), start=1):
-        status = link.get("status")
-        # крок іде в еталон, якщо ВИКОНАВСЯ: status >= 0 (0 = success, >0 = виконано
-        # з ненульовим кодом — ability все одно відпрацювала й дала телеметрію,
-        # напр. PSH-Kerberoasting лишає status=1 через stderr від setspn). Негативні
-        # стани (-3 execute, -2 discard, -1 pause, -4/-5) означають «не виконано».
-        if status is None or status < 0:
-            continue
         ability = link.get("ability", {})
         technique = ability.get("technique_id")
         if not technique:
             continue
+        if not _executed(link.get("status"), exit_codes.get(link.get("id"))):
+            continue
         ann = annotations.get(ability.get("ability_id"), {})
+        host = hosts.get(link.get("paw")) or (link.get("host") or "").split(".", 1)[0]
+        identity = identities.get(link.get("paw"), {})
+        if not _preconditions_met(ann, identity, host):
+            continue
         finish = _parse_time(link.get("finish")) or _parse_time(operation.get("start"))
         if finish is None:
             continue
-        host = hosts.get(link.get("paw")) or (link.get("host") or "").split(".", 1)[0]
         steps.append(
             GroundTruthStep(
                 step_id=f"{run_id}-step{i}",
                 technique_id=technique,
                 host=host,
-                account=ann.get("account"),
+                account=ann.get("account") or _account_name(identity.get("username")),
                 target_host=ann.get("target_host"),
                 start=finish,
                 end=finish,
@@ -152,3 +211,15 @@ class CalderaClient:
 
     def get_operation(self, operation_id: str) -> dict:
         return self._request("GET", f"/operations/{operation_id}")
+
+    def link_exit_code(self, operation_id: str, link_id: str) -> int | None:
+        """exit_code процесу link-а (з result); None — недоступний/не розпарсився."""
+        try:
+            result = self._request("GET", f"/operations/{operation_id}/links/{link_id}/result")
+            blob = (result or {}).get("result")
+            if not blob:
+                return None
+            exit_code = json.loads(base64.b64decode(blob)).get("exit_code")
+            return int(exit_code) if exit_code is not None else None
+        except Exception:
+            return None

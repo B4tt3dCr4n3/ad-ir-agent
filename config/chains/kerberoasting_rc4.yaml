@@ -10,6 +10,7 @@ description: Kerberoasting via in-memory Rubeus (T1558.003); forces RC4 -> 4769 
 group: red
 steps:
   - ability_id: "5e3512c73a461c17ddcb1cc0bbdbeef9"  # WinPwn PowerSharpPack Kerberoasting Using Rubeus
-    account: null          # роастить усі kerberoastable SPN; RC4 форсується Rubeus
+    account: null          # актор = ідентичність агента (ADR 0016); роастить усі kerberoastable SPN
+    requires_domain: true  # запит доменних TGS потребує доменної ідентичності
     observable: true
     note: "T1558.003; Invoke-Rubeus kerberoast -> 4769 RC4 (0x17)"

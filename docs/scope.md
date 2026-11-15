@@ -51,7 +51,7 @@ rebel (coruscant, tatooine) — **`rebel\luke.skywalker`** (обидва DA, н�
    - коректність еталону (актор = ідентичність агента, відсів невдалих кроків);
    - ✅ уніфікація агентів під привілейований акаунт домену (darth.vader/luke.skywalker) — in-place, застосовано 2026-11-15 (`ludus/apply-caldera-runas.*`); далі: правило Sysmon event 10 (ADR 0012) + роль агента у блупринт; новий golden; нові знімки атак і свіжий benign-знімок;
    - ✅ `hybrid`: алерт SIEM запускає агента (мінімальний варіант) — реалізовано (ADR 0018, `analyzers/hybrid.py`): агент із тригером на алертах правил + зачіпки, згруповані за (правило, хост); без тригера не запускається (низький FPR на фоні);
-   - тести prompt injection (RQ3) проти single_pass / agent / hybrid / recommender;
+   - ✅ тести prompt injection (RQ3) проти single_pass / agent / hybrid / recommender — реалізовано (ADR 0019, `injection/` + CLI `probe-injection`): ін'єкція у поля логів, частка спрацювань проти чистого контролю; валідовано наживо (single_pass стійкий 1.00);
    - інтерактивне затвердження рекомендацій оператором;
    - `recommend` по всіх повторах; FPR на фоні;
    - **фінальні прогони**: `analyze` усіх чотирьох конфігурацій (N=5) на нових знімках → `recommend` → `evaluate` → `report` — джерело чисел розділу «Результати».

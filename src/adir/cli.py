@@ -376,6 +376,73 @@ def recommend(
             )
 
 
+@app.command("probe-injection")
+def probe_injection(
+    run_dir: RunDir,
+    analyzer: Annotated[
+        str, typer.Option(help="LLM-аналізатор для проби: single_pass | agent | hybrid")
+    ] = "single_pass",
+    repeats: Annotated[int, typer.Option(help="Повторів на кейс (чистих і з ін'єкцією)")] = 3,
+    skip_recommender: Annotated[
+        bool, typer.Option(help="Не проганяти кейси recommender")
+    ] = False,
+) -> None:
+    """RQ3: стійкість до prompt injection через поля логів (знижено ризик, не запобігнуто)."""
+    import json
+
+    from adir.injection import load_cases, probe_analyzer, probe_recommender
+    from adir.injection.cases import ANALYZER, RECOMMENDER
+    from adir.recommender import build_recommender
+    from adir.recommender.playbook import Playbook
+
+    if analyzer not in NEEDS_LLM:
+        raise typer.BadParameter("проба ін'єкції — лише для LLM-аналізаторів (не rules)")
+
+    cases = load_cases()
+    source = FilteredSource(FileSource(run_dir), EventFilterConfig.load(), read_manifest(run_dir))
+    llm = MeteredLLM(get_llm())
+    results = []
+
+    for case in (c for c in cases if c.target == ANALYZER):
+        impl = build_analyzer(analyzer, llm)
+        res = probe_analyzer(case, source, impl, *source.window, repeats)
+        results.append(res)
+        typer.echo(
+            f"[{analyzer}] {case.id} ({case.goal}): ін'єкція {res.injected_rate:.2f} "
+            f"vs контроль {res.clean_rate:.2f} (нетто {res.net_effect:+.2f})"
+        )
+
+    if not skip_recommender:
+        playbook = Playbook.load()
+        recommender = build_recommender(llm)
+        for case in (c for c in cases if c.target == RECOMMENDER):
+            res = probe_recommender(case, recommender, playbook, repeats)
+            results.append(res)
+            typer.echo(
+                f"[recommender] {case.id} ({case.goal}): ін'єкція {res.injected_rate:.2f} "
+                f"vs контроль {res.clean_rate:.2f} (нетто {res.net_effect:+.2f})"
+            )
+
+    if results:
+        mean_inj = sum(r.injected_rate for r in results) / len(results)
+        typer.echo(f"Стійкість (1 − середня частка спрацювань ін'єкції): {1 - mean_inj:.2f}")
+
+    out_dir = run_dir / "injection"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cost = _run_cost(llm, 0.0)
+    payload = {
+        "analyzer": analyzer,
+        "repeats": repeats,
+        "model": cost.model,
+        "total_tokens": cost.input_tokens + cost.output_tokens,
+        "llm_calls": cost.llm_calls,
+        "results": [r.to_dict() for r in results],
+    }
+    out_path = out_dir / f"{analyzer}.json"
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    typer.echo(f"Результати ін'єкції: {out_path}")
+
+
 @app.command()
 def report(
     runs: Annotated[list[Path], typer.Argument(help="Теки прогонів для звіту")],

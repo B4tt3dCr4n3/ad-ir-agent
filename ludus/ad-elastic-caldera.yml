@@ -159,6 +159,16 @@ ludus:
         depends_on:
           - vm_name: "{{ range_id }}-elastic"
             role: badsectorlabs.ludus_elastic_container
+      # Caldera sandcat agent on the DC (installed uniformly; run-as handled below)
+      - name: frack113.ludus_caldera_agent
+        depends_on:
+          - vm_name: "{{ range_id }}-caldera"
+            role: frack113.ludus_caldera_server
+      # Run the agent as galactic\darth.vader via scheduled task (ADR 0014)
+      - name: adir_caldera_agent_runas
+        depends_on:
+          - vm_name: "{{ range_id }}-DC01"
+            role: frack113.ludus_caldera_agent
     role_vars:
       ludus_password_policy_mode: custom
       ludus_password_policy_min_length: 8
@@ -199,7 +209,7 @@ ludus:
         - name: darth.vader
           firstname: Darth
           lastname: Vader
-          password: "Th3F0rce!"
+          password: &darth_pw "Th3F0rce!"
           path: "OU=Imperial Command,DC=galactic,DC=empire"
           groups:
             - Domain Admins
@@ -258,6 +268,9 @@ ludus:
             - Outer Rim Enforcers
           password_never_expires: true
 
+      # Caldera agent run-as identity (adir_caldera_agent_runas role; ADR 0014)
+      adir_runas_user: 'galactic\darth.vader'
+      adir_runas_password: *darth_pw
       # SPNs for the galactic kerberoastable accounts (adir_set_spns role)
       adir_spn_accounts:
         - name: svc.deathstar
@@ -364,6 +377,11 @@ ludus:
             role: frack113.ludus_caldera_server
           - vm_name: "{{ range_id }}-SRV01"
             role: badsectorlabs.ludus_windows_utils.ludus_child_domain
+      # Run the agent as rebel\luke.skywalker via scheduled task (ADR 0014)
+      - name: adir_caldera_agent_runas
+        depends_on:
+          - vm_name: "{{ range_id }}-SRV01"
+            role: frack113.ludus_caldera_agent
     role_vars:
       # --- child domain creation (ludus_child_domain role) ---
       # WARNING: the role's README documents ludus_child_domain_* names, but the
@@ -408,7 +426,7 @@ ludus:
         - name: luke.skywalker
           firstname: Luke
           lastname: Skywalker
-          password: "Us3TheF0rce!"
+          password: &luke_pw "Us3TheF0rce!"
           path: "OU=Jedi Order,DC=rebel,DC=galactic,DC=empire"
           groups:
             - Domain Admins
@@ -439,6 +457,9 @@ ludus:
           groups: []
           password_never_expires: true
 
+      # Caldera agent run-as identity (adir_caldera_agent_runas role; ADR 0014)
+      adir_runas_user: 'rebel\luke.skywalker'
+      adir_runas_password: *luke_pw
       # SPNs for the rebel kerberoastable accounts (adir_set_spns role)
       adir_spn_accounts:
         - name: svc.rebel
@@ -489,8 +510,15 @@ ludus:
         depends_on:
           - vm_name: "{{ range_id }}-caldera"
             role: frack113.ludus_caldera_server
+      # Run the agent as galactic\darth.vader via scheduled task (ADR 0014)
+      - name: adir_caldera_agent_runas
+        depends_on:
+          - vm_name: "{{ range_id }}-SRV02"
+            role: frack113.ludus_caldera_agent
     role_vars:
       ludus_child_domain_fqdn: galactic.empire
+      adir_runas_user: 'galactic\darth.vader'
+      adir_runas_password: *darth_pw
       ludus_child_dc_ip: "10.{{ range_second_octet }}.10.10"
       ludus_child_dc_hostname: hoth
       ludus_parent_domain_fqdn: galactic.empire
@@ -561,7 +589,14 @@ ludus:
         depends_on:
           - vm_name: "{{ range_id }}-caldera"
             role: frack113.ludus_caldera_server
+      # Run the agent as rebel\luke.skywalker via scheduled task (ADR 0014)
+      - name: adir_caldera_agent_runas
+        depends_on:
+          - vm_name: "{{ range_id }}-SRV03"
+            role: frack113.ludus_caldera_agent
     role_vars:
+      adir_runas_user: 'rebel\luke.skywalker'
+      adir_runas_password: *luke_pw
       # join to the rebel child domain via coruscant (ludus_child_domain_join role).
       # Real var names (README documents ludus_child_domain_join_* which the role
       # code does NOT read): domain + child DC are ludus_child_*, admin creds are

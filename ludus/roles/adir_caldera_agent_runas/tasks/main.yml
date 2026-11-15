@@ -1,0 +1,65 @@
+---
+# Ідемпотентно: читає команду запуску агента з Run-ключа (або наявного таска),
+# прибирає Run-ключ, реєструє scheduled task CalderaAgent під adir_runas_user
+# (найвищі привілеї, тригер at-boot) і запускає його. Мирроризує apply-caldera-runas.ps1.
+
+- name: Validate runas identity provided
+  ansible.builtin.assert:
+    that:
+      - adir_runas_user | length > 0
+      - adir_runas_password | length > 0
+    fail_msg: "adir_runas_user / adir_runas_password must be set in role_vars"
+    quiet: true
+
+- name: Read Caldera agent launch command (Run key, fallback to existing task)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $rk = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
+      $cmd = (Get-ItemProperty -Path $rk -Name caldera -ErrorAction SilentlyContinue).caldera
+      if (-not $cmd) {
+        $t = Get-ScheduledTask -TaskName CalderaAgent -ErrorAction SilentlyContinue
+        if ($t) { $a = $t.Actions | Select-Object -First 1; $cmd = '"{0}" {1}' -f $a.Execute, $a.Arguments }
+      }
+      if (-not $cmd) { throw "Caldera agent launch command not found (no Run key, no task)" }
+      if ($cmd -match '^\s*"([^"]+)"\s*(.*)$') { $exe = $matches[1]; $cargs = $matches[2] }
+      elseif ($cmd -match '^\s*(\S+)\s*(.*)$') { $exe = $matches[1]; $cargs = $matches[2] }
+      $Ansible.Result = @{ exe = $exe; arguments = $cargs }
+  register: adir_agent_cmd
+  changed_when: false
+
+- name: Remove autologon Run-key (avoids parallel agent under the logged-in user)
+  ansible.windows.win_regedit:
+    path: HKLM:\Software\Microsoft\Windows\CurrentVersion\Run
+    name: caldera
+    state: absent
+
+- name: Stop any running sandcat agent (masquerades as splunkd.exe)
+  ansible.windows.win_powershell:
+    script: |
+      Get-Process splunkd -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+      $Ansible.Changed = $false
+  changed_when: false
+
+- name: Register CalderaAgent scheduled task under the runas account
+  ansible.windows.win_scheduled_task:
+    name: CalderaAgent
+    description: "Caldera sandcat agent as {{ adir_runas_user }} (ADR 0014)"
+    actions:
+      - path: "{{ adir_agent_cmd.result.exe }}"
+        arguments: "{{ adir_agent_cmd.result.arguments }}"
+    triggers:
+      - type: boot
+    username: "{{ adir_runas_user }}"
+    password: "{{ adir_runas_password }}"
+    logon_type: password
+    run_level: highest
+    state: present
+    enabled: true
+  no_log: true  # не логувати пароль актора
+
+- name: Start the agent now (no reboot needed)
+  ansible.windows.win_powershell:
+    script: |
+      Start-ScheduledTask -TaskName CalderaAgent
+      $Ansible.Changed = $true

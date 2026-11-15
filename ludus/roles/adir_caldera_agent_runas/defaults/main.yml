@@ -1,0 +1,10 @@
+---
+# adir_caldera_agent_runas — перевести агента Caldera (sandcat) під заданий
+# привілейований ДОМЕННИЙ акаунт через scheduled task замість autologon-користувача
+# (ADR 0014, модель assumed breach). Лише налаштування лабораторії — жодної
+# атакувальної логіки. Аналог in-place скрипта ludus/apply-caldera-runas.ps1.
+#
+# Виконувати ПІСЛЯ frack113.ludus_caldera_agent (той ставить sandcat і Run-ключ).
+
+adir_runas_user: ""      # напр. "galactic\\darth.vader" або "rebel\\luke.skywalker"
+adir_runas_password: ""  # з блупринта ludus_users (через YAML-anchor, не дублювати)

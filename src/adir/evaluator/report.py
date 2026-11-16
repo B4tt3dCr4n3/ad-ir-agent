@@ -24,8 +24,11 @@ ANALYZER_ORDER = ("rules", "single_pass", "agent", "hybrid")
 METRIC_ROWS = (
     ("detection_rate", "Detection rate (з частковими)", True),
     ("strict_detection_rate", "Strict detection (повні збіги)", True),
-    ("precision", "Precision", True),
-    ("false_positives", "Хибні спрацювання", False),
+    ("precision", "Precision (technique-level)", True),
+    ("alert_precision", "Precision (alert-level, без per-technique роздуття)", True),
+    ("relevant_alerts", "Релевантних техніці алертів", False),
+    ("tooling_alerts", "Tooling/шумових алертів (не сигнатура техніки)", False),
+    ("false_positives", "Хибні спрацювання (technique-level)", False),
     ("false_alarm_rate", "FPR (частка прогонів із хибним висновком)", True),
     ("n_findings", "Усього висновків", False),
     ("host_accuracy", "Атрибуція хоста", True),

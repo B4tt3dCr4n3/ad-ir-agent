@@ -25,6 +25,14 @@ class RunMetrics:
     precision: float | None  # частка не «вигаданих» Finding; None — Finding немає
     false_positives: int  # кількість «вигаданих» Finding (на benign-вікні — усі Finding)
     n_findings: int
+    # Alert-level (ADR 0023): rules роздуває 1 алерт у N висновків (по техніці threat-mapping);
+    # тут висновки згортаються назад до алерту (evidence_event_ids). alert_precision — частка
+    # алертів, чия threat-mapping містить еталонну техніку; tooling_alerts — решта (генеричний
+    # offensive-tooling-шум доставки, не сигнатура техніки). Для LLM alert=finding (без роздуття).
+    alert_precision: float | None
+    n_alerts: int  # унікальних алертів/висновків-джерел
+    relevant_alerts: int  # алерти, релевантні техніці (є збіг з еталоном)
+    tooling_alerts: int  # алерти без збігу з еталоном (tooling/шум)
     per_technique: dict[str, float]  # technique_id -> середній score кроків цієї техніки
 
 
@@ -44,6 +52,17 @@ def compute_run_metrics(result: MatchResult) -> RunMetrics:
     n_findings = len(result.findings)
     false_positives = sum(f.hallucinated for f in result.findings)
 
+    # Alert-level: згорнути висновки до алерту-джерела (evidence_event_ids[0]); у кого його
+    # немає (LLM) — кожен висновок сам собі «алерт». Алерт релевантний, якщо бодай один його
+    # висновок не «вигаданий» (threat-mapping містить еталонну техніку).
+    alert_groups: dict[str, list[bool]] = defaultdict(list)
+    for i, f in enumerate(result.findings):
+        key = f.finding.evidence_event_ids[0] if f.finding.evidence_event_ids else f"_f{i}"
+        alert_groups[key].append(not f.hallucinated)
+    n_alerts = len(alert_groups)
+    relevant_alerts = sum(1 for hits in alert_groups.values() if any(hits))
+    tooling_alerts = n_alerts - relevant_alerts
+
     return RunMetrics(
         detection_rate=_ratio(sum(s.score for s in observable), len(observable)),
         strict_detection_rate=_ratio(
@@ -59,6 +78,10 @@ def compute_run_metrics(result: MatchResult) -> RunMetrics:
         precision=_ratio(n_findings - false_positives, n_findings),
         false_positives=false_positives,
         n_findings=n_findings,
+        alert_precision=_ratio(relevant_alerts, n_alerts),
+        n_alerts=n_alerts,
+        relevant_alerts=relevant_alerts,
+        tooling_alerts=tooling_alerts,
         per_technique={t: statistics.fmean(v) for t, v in sorted(by_technique.items())},
     )
 

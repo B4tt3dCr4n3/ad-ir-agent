@@ -64,3 +64,24 @@ def test_false_alarm_rate():
     assert agg.metrics["false_alarm_rate"].mean == pytest.approx(1 / 3)
     # на чистому benign-наборі (усі 3 повтори хибні) FPR = 1.0
     assert aggregate([benign, benign]).metrics["false_alarm_rate"].mean == 1.0
+
+
+def test_alert_level_precision_groups_by_alert():
+    # alert_id у evidence -> висновки одного алерту згортаються в один «алерт» (ADR 0023)
+    steps = [step("T1558.003")]
+    findings = [
+        finding("T1558.003", evidence_event_ids=["a1"]),  # збіг
+        finding("T1003.006", evidence_event_ids=["a1"]),  # вигаданий, той самий алерт
+        finding("T1003.006", evidence_event_ids=["a2"]),  # вигаданий, окремий алерт
+    ]
+    m = compute_run_metrics(match(steps, findings, CFG))
+    assert m.precision == pytest.approx(1 / 3) and m.false_positives == 2  # technique-level
+    assert m.n_alerts == 2 and m.relevant_alerts == 1 and m.tooling_alerts == 1
+    assert m.alert_precision == pytest.approx(0.5)  # a1 релевантний, a2 tooling
+
+
+def test_alert_level_equals_technique_without_alert_id():
+    # LLM-висновки без alert_id -> alert_precision == technique precision
+    fs = [finding("T1558.003"), finding("T1003.006")]
+    m = compute_run_metrics(match([step("T1558.003")], fs, CFG))
+    assert m.n_alerts == 2 and m.alert_precision == pytest.approx(0.5) == m.precision

@@ -27,6 +27,9 @@ class RulesAnalyzer:
                 host=alert.host,
                 account=alert.account,
                 summary=alert.rule_name,
+                # alert_id у evidence -> метрики можуть згорнути per-technique-висновки
+                # назад до рівня алерту (alert-level precision, ADR 0023)
+                evidence_event_ids=[alert.alert_id],
             )
             for alert in source.alerts(start, end)
             for technique in alert.technique_ids

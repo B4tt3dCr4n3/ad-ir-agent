@@ -291,8 +291,8 @@ def evaluate(run_dir: RunDir) -> None:
     path = write_metrics(run_dir, evaluations, config)
 
     columns = (
-        "detection_rate", "strict_detection_rate", "precision",
-        "false_positives", "false_alarm_rate",
+        "detection_rate", "precision", "alert_precision",
+        "relevant_alerts", "tooling_alerts", "false_alarm_rate",
     )
     typer.echo(f"{'analyzer':<12} {'N':>3}  " + "  ".join(f"{c:>21}" for c in columns))
     for name, ev in evaluations.items():

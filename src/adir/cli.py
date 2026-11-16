@@ -14,6 +14,7 @@ from adir.collector.filter import EventFilterConfig, FilteredSource
 from adir.collector.snapshot import (
     GROUND_TRUTH,
     MANIFEST,
+    findings_path,
     read_findings,
     read_ground_truth,
     read_manifest,
@@ -241,6 +242,10 @@ def analyze(
     if impl.deterministic:
         repeats = 1
     for rep in range(1, repeats + 1):
+        # Готові повтори пропускаємо ДО виклику LLM (не палимо токени; захід відновлюваний)
+        if findings_path(run_dir, analyzer, rep).exists():
+            typer.echo(f"{analyzer} rep{rep:02d}: висновки вже є, пропускаю.")
+            continue
         if llm is not None:
             llm.reset()
         started = time.perf_counter()

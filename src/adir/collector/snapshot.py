@@ -97,10 +97,14 @@ def write_snapshot(run_dir: Path, events: Iterable[Event], alerts: Iterable[Aler
     _write_ndjson(run_dir / ALERTS, alerts)
 
 
+def findings_path(run_dir: Path, analyzer: str, repeat: int) -> Path:
+    return run_dir / FINDINGS_DIR / analyzer / f"rep{repeat:02d}.json"
+
+
 def write_findings(run_dir: Path, analyzer: str, repeat: int, findings: list[Finding]) -> Path:
     if not _ANALYZER_RE.match(analyzer):
         raise ValueError(f"некоректна назва аналізатора: {analyzer!r}")
-    path = run_dir / FINDINGS_DIR / analyzer / f"rep{repeat:02d}.json"
+    path = findings_path(run_dir, analyzer, repeat)
     _write_new(path, _findings.dump_json(findings, indent=2).decode())
     return path
 

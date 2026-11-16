@@ -28,7 +28,10 @@ def test_synthetic_collect_then_evaluate(tmp_path):
     assert result.exit_code == 0, result.output
     assert (run_dir / "findings" / "rules" / "rep01.json").exists()
     assert not (run_dir / "findings" / "rules" / "rep02.json").exists()  # детермінований
-    assert runner.invoke(app, analyze).exit_code == 1  # висновки не перезаписуються
+    # повтор: готові висновки пропускаються (відновлюваний захід), не помилка й не перезапис
+    rerun = runner.invoke(app, analyze)
+    assert rerun.exit_code == 0 and "пропускаю" in rerun.output
+    assert not (run_dir / "findings" / "rules" / "rep02.json").exists()
 
     result = runner.invoke(app, ["evaluate", str(run_dir)])
     assert result.exit_code == 0, result.output

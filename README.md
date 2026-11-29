@@ -1,25 +1,350 @@
-# adir — AD Investigation & Response
+# adir — ШІ-агент розслідування атак на Active Directory
 
-Фреймворк порівняльної оцінки виявлення атак на Active Directory: правила SIEM (Elastic),
-один прохід LLM і ШІ-агент-розслідувач проти відомого еталону з Caldera. Контекст і межі — `CLAUDE.md`, методологія — `docs/`.
+**adir** (AD Investigation & Response) — MVP дипломної роботи: ШІ-агент, що розслідує атаки на
+Active Directory за телеметрією Elastic, відновлює хронологію атаки й **рекомендує дію стримування
+під контролем людини** (human-in-the-loop). Паралельно adir — це стенд **порівняльної оцінки**:
+той самий знімок подій аналізують чотири конфігурації, і їхні результати зіставляються з відомим
+еталоном атаки (ground truth з Caldera).
+
+Чотири конфігурації аналізу:
+
+| Аналізатор | Що це | LLM |
+|---|---|---|
+| **`rules`** | зчитування алертів вбудованих правил Elastic — **baseline** для порівняння | ні |
+| **`single_pass`** | один виклик LLM на відфільтрованих подіях → хронологія | 1 виклик |
+| **`agent`** | ітеративний агент на tool-calling (інструменти лише для читання, ліміт 15 кроків, журнал) | багато |
+| **`hybrid`** | алерти `rules` стають стартовими зачіпками агента (SIEM запускає й засіває агента) | багато |
+
+Дослідницькі питання: **RQ1** — покриття правил проти LLM; **RQ2** — чи дає ітеративний агент/гібрид
+перевагу над одним проходом (ключовий результат — **повнота** виявлення латерального руху); **RQ3** —
+стійкість до prompt injection. Контекст, межі й методологія — `CLAUDE.md` і `docs/`.
+
+> **Межі (жорсткі).** Усі аналізатори та інструменти агента — **тільки читання**. Жодних дій на
+> хостах. Рекомендації стримування — лише вибір із фіксованого `config/playbook.yaml`; їх ефект
+> **моделюється** контрфактично на еталоні, НЕ застосовується. Атаки виконуються лише готовими
+> техніками Caldera/Atomic. Докладніше — `CLAUDE.md`.
+
+---
+
+## Зміст
+
+- [Архітектура конвеєра](#архітектура-конвеєра)
+- [Вимоги](#вимоги)
+- [Встановлення](#встановлення)
+- [Налаштування (.env)](#налаштування-env)
+- [Швидкий старт без лабораторії (синтетика)](#швидкий-старт-без-лабораторії-синтетика)
+- [Повний прохід на лабораторії](#повний-прохід-на-лабораторії)
+- [Довідник команд CLI](#довідник-команд-cli)
+- [Структура теки прогону](#структура-теки-прогону)
+- [Метрики (глосарій)](#метрики-глосарій)
+- [Конфігураційні файли](#конфігураційні-файли)
+- [Тести та якість коду](#тести-та-якість-коду)
+- [Траблшутинг](#траблшутинг)
+- [Документація](#документація)
+
+---
+
+## Архітектура конвеєра
+
+П'ять шарів (деталі — `CLAUDE.md`, розділ «Що ми будуємо»):
+
+```
+run-attack  →  collect   →  analyze           →  recommend        →  evaluate  →  report
+(orchestr.)    (collector)   (analyzers ×4)       (recommender+HITL)   (evaluator)  (HTML)
+
+Caldera        Elastic       rules/single_pass    playbook.yaml        зіставлення  звіт по
+REST API v2    API (RO)      /agent/hybrid        + оператор           з еталоном   прогонах
+   ↓              ↓                                  (HITL)
+еталон         заморожений    findings/<analyzer>/   recommendations    metrics.json
+(ground_truth) знімок runs/   repNN.json             repNN.*.json
+```
+
+Ключова ідея: `collect` створює **заморожений знімок** (`events.ndjson` + `alerts.ndjson`) — усі
+аналізатори працюють з ОДНАКОВИХ даних, тож порівняння чесне й відтворюване. Знімок ніколи не
+перезаписується (захід відновлюваний: готові повтори пропускаються без витрати токенів).
+
+---
+
+## Вимоги
+
+- **Python 3.11+**
+- **[uv](https://docs.astral.sh/uv/)** (рекомендовано) або `venv` + `pip`
+- Для прогонів на **живій лабораторії** (не обов'язково для синтетики):
+  - розгорнута лабораторія **Ludus ADELASTIC** (блупринт `ludus/ad-elastic-caldera.yml`) — див. `docs/lab-reference.md`;
+  - доступ до **Elasticsearch** (read-only ключ) і **Caldera** REST API v2;
+  - ключ **Anthropic API** для LLM-аналізаторів (`single_pass`, `agent`, `hybrid`, `recommend`).
+
+`rules` і синтетичні прогони **не потребують LLM**.
+
+---
 
 ## Встановлення
 
 ```bash
-uv sync
-cp .env.example .env   # заповнити ключі
-uv run adir --help
+git clone <repo> && cd ad-ir-agent
+
+uv sync                 # створює .venv і ставить залежності з lock-файлу
+cp .env.example .env    # заповнити ключі (див. нижче); .env у .gitignore, не комітити
+
+uv run adir --help      # перевірка: має показати список команд
 ```
 
-## Тести
+З `venv`+`pip` замість uv:
 
 ```bash
-uv run pytest
-uv run ruff check .
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+adir --help
 ```
 
-## Конвеєр
+> Далі всі приклади — з `uv run adir …`. Якщо активовано venv, можна просто `adir …`.
 
-`run-attack` → `collect` (заморожений знімок у `runs/<id>/`) → `analyze` → `evaluate` → `report`.
+---
 
-Без лабораторії: `uv run adir collect runs/demo --synthetic dcsync` створює синтетичний прогін (сценарії: kerberoasting, asrep_roasting, lsass_psexec, dcsync, benign).
+## Налаштування (.env)
+
+Усі секрети — лише в `.env` (в git його немає). Шаблон — `.env.example`. Мінімум для різних задач:
+
+| Змінна | Потрібна для | Приклад / примітка |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | усіх LLM-аналізаторів і `recommend` | ключ Anthropic |
+| `ANTHROPIC_MODEL` | там само | **обов'язкова, без дефолту** — напр. `claude-sonnet-5-5` |
+| `ELASTIC_URL` | `collect` з Elastic | напр. `https://10.3.20.2:9200` |
+| `ELASTIC_API_KEY` | `collect` з Elastic | read-only на індекси подій/алертів |
+| `ELASTIC_VERIFY_CERTS` | `collect` з Elastic | `true`/`false` (самопідписаний серт лабораторії) |
+| `CALDERA_URL`, `CALDERA_API_KEY` | `run-attack` | REST API v2 |
+| `LUDUS_RANGE_ID` | керування діапазоном | id вашого range |
+
+Синтетичні прогони (`--synthetic`) і `report` з них **не читають `.env`**.
+
+> **Безпека.** Давайте ключам мінімальні права: Elastic — лише читання потрібних індексів,
+> Caldera — лише операції. Реальні логи (`runs/`) у git **не комітяться** (`.gitignore`). Після
+> демонстрацій **ротуйте `ANTHROPIC_API_KEY`**.
+
+---
+
+## Швидкий старт без лабораторії (синтетика)
+
+Повний конвеєр за хвилину, без Elastic/Caldera/LLM — на згенерованих даних. Корисно для перевірки
+встановлення, розробки evaluator'а і демонстрації формату звіту.
+
+```bash
+# 1. Згенерувати заморожений знімок синтетичного сценарію (еталон + події + алерти)
+uv run adir collect runs/demo-lsass --synthetic lsass_psexec
+
+# 2. Прогнати baseline (LLM не потрібен)
+uv run adir analyze runs/demo-lsass --analyzer rules
+
+# 3. Зіставити з еталоном і побачити метрики в терміналі
+uv run adir evaluate runs/demo-lsass
+
+# 4. HTML-звіт
+uv run adir report runs/demo-lsass --output runs/demo-report.html
+```
+
+Доступні синтетичні сценарії (`--synthetic`): `kerberoasting`, `asrep_roasting`, `lsass_psexec`,
+`dcsync`, `benign`. Детермінованість керується `--seed` (за замовчуванням 0).
+
+Щоб прогнати LLM-аналізатори на синтетиці, заповніть `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL` і:
+
+```bash
+uv run adir analyze runs/demo-lsass --analyzer single_pass --repeats 5
+uv run adir analyze runs/demo-lsass --analyzer agent --repeats 5
+uv run adir analyze runs/demo-lsass --analyzer hybrid --repeats 5
+```
+
+---
+
+## Повний прохід на лабораторії
+
+Наскрізний сценарій **LSASS dump → SMB lateral** на живій ADELASTIC. Кожен крок — окрема команда,
+стани зберігаються у `runs/<id>/`.
+
+```bash
+# 1) Запустити ланцюг атак через Caldera; записати еталон і вікно прогону в маніфест
+uv run adir run-attack lsass_lateral runs/lsass-01 --snapshot golden
+
+# 2) Зібрати заморожений знімок з Elastic (вікно береться з маніфесту кроку 1)
+#    Колектор чекає ~7 хв «відстоювання» алертів і перевіряє годинники хостів.
+uv run adir collect runs/lsass-01
+
+# 3) Прогнати всі чотири конфігурації (N=5 за замовчуванням для LLM; rules — завжди 1)
+uv run adir analyze runs/lsass-01 --analyzer rules
+uv run adir analyze runs/lsass-01 --analyzer single_pass --repeats 5
+uv run adir analyze runs/lsass-01 --analyzer agent       --repeats 5
+uv run adir analyze runs/lsass-01 --analyzer hybrid      --repeats 5
+
+# 4) Рекомендації стримування за висновками (HITL; ефект моделюється на еталоні)
+uv run adir recommend runs/lsass-01 --analyzer hybrid --operator modeled
+
+# 5) Метрики (детекція, реагування, вартість) у терміналі + metrics.json
+uv run adir evaluate runs/lsass-01
+
+# 6) HTML-звіт по одному чи кількох прогонах
+uv run adir report runs/lsass-01 --output runs/lsass-report.html
+```
+
+Для повного набору результатів повторіть кроки 1–4 для інших ланцюгів (`kerberoasting`,
+`kerberoasting_rc4`, `asrep`) і benign-вікна, потім `report` по всіх теках разом:
+
+```bash
+uv run adir report runs/kerb-01 runs/asrep-01 runs/lsass-01 runs/benign-01 --output runs/report.html
+```
+
+> **Відтворюваність (важливо).** Між окремими прогонами лабораторію **не відкочують** через golden:
+> includeRAM-rollback збиває годинники всіх VM. Прогони **розділяють у часі** (кожне вікно колектиться
+> на диск), а golden-снапшот — лише для чистого старту серії / аварійного відновлення. Деталі —
+> `docs/methodology.md`, розділ «Повторюваність».
+
+---
+
+## Довідник команд CLI
+
+Загальна форма: `uv run adir <команда> <тека-прогону> [опції]`. `adir --help` і
+`adir <команда> --help` показують актуальні опції.
+
+### `run-attack <chain> <run_dir> [--snapshot NAME]`
+Запускає ланцюг атак із `config/chains/<chain>.yaml` через Caldera, записує **еталон**
+(`ground_truth.json`) і маніфест прогону з часовим вікном. У еталон ідуть лише кроки, що **реально
+виконалися** (ознака — з даних Caldera, не з телеметрії). Доступні ланцюги: `kerberoasting`,
+`kerberoasting_rc4`, `asrep`, `lsass_lateral`. `--snapshot` лише фіксує назву golden у маніфесті.
+
+### `collect <run_dir> [опції]`
+Створює **заморожений знімок** подій і алертів (`events.ndjson`, `alerts.ndjson`). Два режими:
+
+- **Elastic** (за замовчуванням): вікно береться з наявного маніфесту (після `run-attack`) або з
+  `--win-start`/`--win-end`. Запобіжники:
+  - `--alert-settle-minutes 7.0` — чекати відстоювання алертів (правила індексуються із затримкою;
+    ранній збір недорахує детекцію й штрафує baseline). Обійти свідомо: `--allow-unsettled`.
+  - `--max-clock-skew 60.0` — поріг зсуву годинника хоста відносно Elasticsearch (інакше вікно
+    `@timestamp` не збігається з еталоном). Обійти свідомо: `--allow-clock-skew`.
+  - `--scenario NAME` — назва сценарію в маніфесті, якщо його ще немає.
+- **Синтетика**: `--synthetic <scenario>` генерує знімок без мережі (`--seed`, `--start`).
+
+Знімок **не перезаписується**: повторний `collect` на наявну теку завершиться помилкою.
+
+### `analyze <run_dir> --analyzer <name> [--repeats N]`
+Проганяє один аналізатор на замороженому знімку. `--analyzer`: `rules` | `single_pass` | `agent` |
+`hybrid`. `--repeats` (типово 5) стосується лише LLM-аналізаторів; `rules` детермінований і завжди
+виконується 1 раз. Результати — `findings/<analyzer>/repNN.json`; для агента ще
+`repNN.journal.json` (журнал кроків), для всіх — `repNN.cost.json` (час, токени, модель). **Готові
+повтори пропускаються до виклику LLM** — токени не палляться, прогін відновлюваний.
+
+### `recommend <run_dir> [--analyzer agent] [--repeat N] [--operator modeled]`
+За висновками обраного аналізатора обирає дії стримування з `config/playbook.yaml`. Рішення
+ухвалюється **наосліп** (без еталону); контрфактика на еталоні рахується лише для звіту. `--repeat N`
+— один повтор; без нього — усі повтори (готові пропускаються). `--operator`:
+
+- `none` — без людського гейту (усі рекомендації «затверджено»);
+- `modeled` — **змодельований** обережний оператор (детерміноване правило з `config/operator.yaml`) для відтворюваної оцінки;
+- `interactive` — **інтерактивне** затвердження/відхилення в терміналі (для демо HITL).
+
+### `evaluate <run_dir>`
+Зіставляє висновки всіх аналізаторів з еталоном і друкує три таблиці: **детекція** (detection_rate,
+precision, alert_precision, relevant/tooling alerts, false_alarm_rate), **реагування** (containment_rate,
+collateral, false_containment_rate — якщо є рекомендації) і **вартість** (час/токени аналізу й
+recommend). Пише `metrics.json`.
+
+### `probe-injection <run_dir> [--analyzer single_pass] [--repeats 3] [--skip-recommender]`
+**RQ3**: вставляє payload-и prompt injection у поля логів (command line, ім'я файлу, опис акаунта) і
+рахує частку спрацювань проти чистого контролю. Стійкість = `1 − середня частка спрацювань`.
+Кейси — `config/injections.yaml`. Результат — `injection/<analyzer>.json`.
+
+### `report <run_dir> [<run_dir> …] [--output report.html]`
+Генерує зведений HTML-звіт по одному чи кількох прогонах.
+
+---
+
+## Структура теки прогону
+
+```
+runs/<id>/
+├── manifest.json                     # сценарій, часове вікно, версії інструментів
+├── ground_truth.json                 # еталон: кроки (техніка ATT&CK, хост, акаунт, час)
+├── events.ndjson                     # заморожений знімок подій (collect) — не перезаписується
+├── alerts.ndjson                     # заморожений знімок алертів правил Elastic
+├── findings/
+│   └── <analyzer>/                   # rules | single_pass | agent | hybrid
+│       ├── rep01.json                # висновки повтору (хронологія)
+│       ├── rep01.journal.json        # журнал кроків агента (лише agent/hybrid)
+│       ├── rep01.cost.json           # час, токени, модель цього повтору
+│       ├── rep01.recommendations.json         # дії стримування (після recommend)
+│       └── rep01.recommendations.cost.json
+├── injection/<analyzer>.json         # результати probe-injection
+└── metrics.json                      # агреговані метрики (evaluate)
+```
+
+`runs/` — у `.gitignore`: реальні логи лабораторії в git не потрапляють.
+
+---
+
+## Метрики (глосарій)
+
+| Метрика | Значення |
+|---|---|
+| **detection_rate** | Σ score / кількість спостережуваних кроків еталону (повний збіг техніки = 1.0, частковий за батьківською технікою = 0.5) |
+| **strict_detection_rate** | те саме, але лише повні збіги підтехніки |
+| **precision** (technique-level) | частка не «вигаданих» (не-галюцинованих) висновків |
+| **alert_precision** | precision на рівні алертів: висновки `rules` згортаються до алерту-джерела (чесніше для baseline, який роздуває один алерт у N висновків) |
+| **relevant_alerts / tooling_alerts** | алерти зі збігом техніки / решта (генеричний шум) |
+| **false_alarm_rate** | частка повторів із бодай одним хибним висновком (на benign — пряма частота хибної тривоги) |
+| **containment_rate** | нейтралізовано / усіх спостережуваних кроків еталону (ефект рекомендацій, модельований) |
+| **collateral** | дії, що не влучили в жоден крок атаки (вартість хибної рекомендації) |
+| **false_containment_rate** | частка повторів із collateral > 0 |
+
+Правила зіставлення (допуск за часом ±5 хв, визначення «вигаданого» кроку, вага часткового збігу) —
+у `config/matching.yaml`, зафіксовані в `docs/methodology.md`.
+
+---
+
+## Конфігураційні файли
+
+| Файл | Призначення |
+|---|---|
+| `config/event_filter.yaml` | фільтр подій перед аналізаторами: часове вікно (buffer), білий список Event ID за каналом, зняття фонового шуму. **Інваріант:** лише загальні ознаки, без знання цільового акаунта |
+| `config/matching.yaml` | правила зіставлення з еталоном (допуск часу, вага часткового збігу) |
+| `config/playbook.yaml` | фіксований перелік дій стримування (вайтлист; recommender обирає лише звідси) |
+| `config/operator.yaml` | правило змодельованого оператора (що затверджувати/відхиляти) |
+| `config/chains/*.yaml` | визначення ланцюгів атак (готові abilities Caldera, без нової атакувальної логіки) |
+| `config/injections.yaml` | декларативні кейси prompt injection для RQ3 |
+
+> Методологічні параметри живуть у конфігах, **не хардкодяться**: після фіксації їх не змінюють «під
+> результат» — лише через запис у `docs/decisions/` з обґрунтуванням.
+
+---
+
+## Тести та якість коду
+
+```bash
+uv run pytest            # юніт-тести (мапери, фільтр, evaluator, аналізатори на fake-LLM — без мережі)
+uv run ruff check .      # лінт
+```
+
+LLM-залежний код тестується на `FakeLLM` (`src/adir/llm/fake.py`) — тести не ходять у мережу й не
+витрачають токени.
+
+---
+
+## Траблшутинг
+
+| Симптом | Причина / рішення |
+|---|---|
+| `ANTHROPIC_MODEL не задано` | змінна обов'язкова без дефолту — впишіть модель у `.env` |
+| `Алерти ще відстоюються: чекати ~N хв` | `collect` рано після атаки; зачекайте або `--allow-unsettled` (свідомо) |
+| `Зсув годинника понад 60 с на: <host>` | годинник VM розійшовся з Elasticsearch; синхронізуйте час або `--allow-clock-skew` (свідомо) |
+| `заморожений знімок не перезаписується` | знімок уже є; пишіть у нову теку або приберіть стару |
+| `висновки вже є, пропускаю` | повтор уже порахований (нормально; захід відновлюваний). Щоб перерахувати — видаліть `findings/<analyzer>/repNN.*` |
+| `для Elastic без наявного маніфесту задай --win-start і --win-end` | немає `manifest.json` — спершу `run-attack` або задайте вікно явно |
+| `.env` не підхоплюється у власному скрипті | передавайте шлях явно: `load_dotenv("/абсолютний/шлях/.env")` |
+
+---
+
+## Документація
+
+- **`CLAUDE.md`** — правила проєкту, архітектура, жорсткі межі, методологічні інваріанти.
+- **`docs/methodology.md`** — зафіксовані методологічні рішення (засліплення, зіставлення, повторюваність, моделі).
+- **`docs/scope.md`** — обрані техніки, ланцюги, пріоритети реалізації до заморозки коду.
+- **`docs/lab-reference.md`** — топологія ADELASTIC, хости, акаунти, техніки блупринта.
+- **`docs/decisions/`** — короткі записи ухвалених рішень (ADR). Зокрема **ADR 0024** — фікс колектора
+  ECS-полів (чому латерал був невидимий і як це виправлено).
+- **`docs/ai-usage-log.md`** — журнал використання ШІ (декларація в записці).

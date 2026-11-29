@@ -56,6 +56,40 @@ def extract_techniques(threat: list | None) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+# ECS-поля, які інтеграція Elastic виносить з winlog.event_data у топ-рівень документа
+# (process.*, network.*, file.*). Колектор читав лише winlog.event_data і через це губив
+# найважливіші поля Sysmon-1 — Image/CommandLine — тож SMB-латерал (`net use \\host\c$`)
+# був невидимий аналізаторам. Повертаємо ці поля в raw під Sysmon-іменами (ADR 0024).
+_ECS_RAW_FIELDS: dict[str, str] = {
+    "process.command_line": "CommandLine",
+    "process.executable": "Image",
+    "process.name": "ProcessName",
+    "process.pid": "ProcessId",
+    "process.args": "ProcessArgs",
+    "process.parent.command_line": "ParentCommandLine",
+    "process.parent.executable": "ParentImage",
+    "process.parent.name": "ParentProcessName",
+    "source.ip": "SourceIp",
+    "source.port": "SourcePort",
+    "destination.ip": "DestinationIp",
+    "destination.port": "DestinationPort",
+    "file.path": "TargetFilename",
+    "user.name": "User",
+}
+
+
+def _build_raw(src: dict) -> dict:
+    """winlog.event_data + ECS-поля, винесені інтеграцією назовні (ADR 0024)."""
+    raw = dict(_get(src, "winlog.event_data") or {})
+    for ecs_key, out_key in _ECS_RAW_FIELDS.items():
+        if out_key in raw:
+            continue
+        val = _get(src, ecs_key)
+        if val is not None:
+            raw[out_key] = val
+    return raw
+
+
 def hit_to_event(hit: dict) -> Event:
     src = hit.get("_source", hit)
     return Event(
@@ -65,7 +99,7 @@ def hit_to_event(hit: dict) -> Event:
         channel=_get(src, "winlog.channel") or "",
         code=str(_get(src, "event.code") or ""),
         account=_get(src, "user.name"),
-        raw=_get(src, "winlog.event_data") or {},
+        raw=_build_raw(src),
     )
 
 

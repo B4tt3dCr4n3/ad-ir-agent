@@ -86,6 +86,10 @@
 - **`recommend-hybrid.png`** — HITL-рекомендації (8 дій, containment 0.75).
 - **`journal-hybrid.png`** — журнал агента (5 кроків).
 - **`hitl-ab.png`** — порівняння A/B (B відхиляє зайву, containment не падає) → розділ про HITL.
+- **`lateral-completeness.png`** — графік повноти латералу (hybrid 3.4 / sp 1.6 / agent 1.0, точки
+  повторів показують бімодальність single_pass) → RQ2 / слайд.
+
+![Повнота латералу (RQ2)](demo-assets/lateral-completeness.png)
 
 ![HITL — копії A/B](demo-assets/hitl-ab.png)
 

@@ -261,6 +261,11 @@ LSASS (hybrid N=5): латералі **[1,1,1,1,1] → [4,4,4,4,4]** — фік�
 | single_pass | 0.70 | 1.6 ± 2.0 [0,0,4,0,4] | 0.33 | 0.50 |
 | **agent** | 1.00 | **1.0 ± 0.0** [1,1,1,1,1] | 0.62 | 0.75 |
 
+![Повнота виявлення латералу v4](demo-assets/lateral-completeness.png)
+
+*Графік повноти (для записки/слайда): technique-level detection насичується (hybrid/agent 1.00,
+single_pass 0.70), різницю дає повнота — hybrid 3.4 > single_pass 1.6 (бімодальний) > agent 1.0.*
+
 **Реагування (HITL, modeled) — v4:**
 
 | сценарій | containment | collateral | false_containment |

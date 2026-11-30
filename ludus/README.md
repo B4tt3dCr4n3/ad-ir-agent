@@ -27,12 +27,12 @@
 
 ## Kerberoasting-цілі (SPN ставить `adir_set_spns`)
 
-| Акаунт | SPN | Пароль |
+| Акаунт | SPN | Змінна пароля в `.env` |
 |---|---|---|
-| `moff.gideon` | `HTTP/fleet.galactic.empire` | `Mand4lorian!` |
-| `svc.deathstar` | `MSSQLSvc/mustafar.galactic.empire:SQLPROD` | `Sup3rL4ser!` |
-| `svc.rebel` | `MSSQLSvc/tatooine.rebel.galactic.empire:SQLPROD` | `R3sistance!` |
-| `han.solo` | `MSSQLSvc/tatooine.rebel.galactic.empire:HR` | `Kessel_Run12!` |
+| `moff.gideon` | `HTTP/fleet.galactic.empire` | `MOFF_GIDEON_PASSWORD` |
+| `svc.deathstar` | `MSSQLSvc/mustafar.galactic.empire:SQLPROD` | `SVC_DEATHSTAR_PASSWORD` |
+| `svc.rebel` | `MSSQLSvc/tatooine.rebel.galactic.empire:SQLPROD` | `SVC_REBEL_PASSWORD` |
+| `han.solo` | `MSSQLSvc/tatooine.rebel.galactic.empire:HR` | `HAN_SOLO_PASSWORD` |
 
 > `:1433` тримає машинний акаунт (SQL під `NT AUTHORITY\Network Service`), тому
 > сервісні акаунти отримують унікальний іменований інстанс — повністю roastable.
@@ -43,12 +43,16 @@
 # встановити локальну роль на Ludus-сервер
 ludus ansible roles add -d ludus/roles/adir_set_spns
 
-# оновити конфіг діапазону ADELASTIC
-ludus range config set -f ludus/ad-elastic-caldera.yml   # для потрібного діапазону
+# підставити паролі з .env і оновити конфіг діапазону ADELASTIC
+python3 ludus/render-config.py > /tmp/adelastic.yml
+ludus range config set -f /tmp/adelastic.yml   # для потрібного діапазону
+rm /tmp/adelastic.yml
 
 # (руйнівно) чистий передеплой
 ludus range rm && ludus range deploy
 ```
 
-> Паролі тут — лабораторні, задокументовані в блупринті BSL. Реальні ключі/доступи
-> — лише в `.env` (див. корінь репозиторію).
+> Паролі лабораторії в блупринті замінено на змінні `${...}`; значення задаються в
+> `.env` (перелік — `.env.example`), а `render-config.py` підставляє їх перед
+> `ludus range config set`. Відрендерений файл не комітиться. Це тестові паролі
+> ізольованої лабораторії; у ранніх комітах блупринта вони лишилися відкритим текстом.

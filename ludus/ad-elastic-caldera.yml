@@ -1,4 +1,6 @@
 # yaml-language-server: $schema=https://docs.ludus.cloud/schemas/range-config.json
+# Паролі лабораторії винесено в .env (перелік — .env.example); їх підставляє ludus/render-config.py
+# перед `ludus range config set`. Не комітьте відрендерений файл.
 # =============================================================================
 # AD + Elastic Security Range — Star Wars themed  (+ MITRE Caldera)
 # CORRECTED configuration (thesis). Source of truth for the ADELASTIC range.
@@ -34,10 +36,10 @@
 #
 # Kerberoasting targets (SPN set by adir_set_spns; :1433 is held by the SQL
 # machine account, so service accounts use a unique named instance):
-#   moff.gideon    HTTP/fleet.galactic.empire                    Mand4lorian!
-#   svc.deathstar  MSSQLSvc/mustafar.galactic.empire:SQLPROD     Sup3rL4ser!
-#   svc.rebel      MSSQLSvc/tatooine.rebel.galactic.empire:SQLPROD  R3sistance!
-#   han.solo       MSSQLSvc/tatooine.rebel.galactic.empire:HR    Kessel_Run12!
+#   moff.gideon    HTTP/fleet.galactic.empire
+#   svc.deathstar  MSSQLSvc/mustafar.galactic.empire:SQLPROD
+#   svc.rebel      MSSQLSvc/tatooine.rebel.galactic.empire:SQLPROD
+#   han.solo       MSSQLSvc/tatooine.rebel.galactic.empire:HR
 # =============================================================================
 
 network:
@@ -97,7 +99,7 @@ ludus:
           - vm_name: "{{ range_id }}-elastic"
             role: badsectorlabs.ludus_elastic_container
     role_vars:
-      ludus_elastic_password: "ImperialFleet!"
+      ludus_elastic_password: "${ELASTIC_SUPERUSER_PASSWORD}"
       ludus_elastic_stack_version: "9.4.2"
       ludus_elastic_agent_version: "9.4.2"
       ludus_elastic_install_sysmon: false
@@ -119,7 +121,7 @@ ludus:
     roles:
       - frack113.ludus_caldera_server
     role_vars:
-      ludus_caldera_admin_pwd: "C4ld3ra_Empire!"
+      ludus_caldera_admin_pwd: "${CALDERA_ADMIN_PASSWORD}"
 
   # ===========================================================================
   # hoth — galactic.empire Forest Root Primary DC, VLAN 10
@@ -214,7 +216,7 @@ ludus:
         - name: darth.vader
           firstname: Darth
           lastname: Vader
-          password: &darth_pw "Th3F0rce!"
+          password: &darth_pw "${DARTH_VADER_PASSWORD}"
           path: "OU=Imperial Command,DC=galactic,DC=empire"
           groups:
             - Domain Admins
@@ -224,7 +226,7 @@ ludus:
         - name: emperor.palpatine
           firstname: Emperor
           lastname: Palpatine
-          password: "Ord3r66!"
+          password: "${EMPEROR_PALPATINE_PASSWORD}"
           path: "OU=Imperial Command,DC=galactic,DC=empire"
           groups:
             - Domain Admins
@@ -233,7 +235,7 @@ ludus:
         - name: grand.moff.tarkin
           firstname: Grand Moff
           lastname: Tarkin
-          password: "D3athStar1"
+          password: "${GRAND_MOFF_TARKIN_PASSWORD}"
           path: "OU=Imperial Command,DC=galactic,DC=empire"
           groups:
             - Imperial Command
@@ -243,7 +245,7 @@ ludus:
         - name: svc.deathstar
           firstname: SVC
           lastname: DeathStar
-          password: "Sup3rL4ser!"
+          password: "${SVC_DEATHSTAR_PASSWORD}"
           path: "OU=Service Accounts,DC=galactic,DC=empire"
           groups:
             - Death Star Crew
@@ -251,7 +253,7 @@ ludus:
         - name: moff.gideon
           firstname: Moff
           lastname: Gideon
-          password: "Mand4lorian!"
+          password: "${MOFF_GIDEON_PASSWORD}"
           path: "OU=Fleet,DC=galactic,DC=empire"
           groups:
             - Imperial Fleet
@@ -259,7 +261,7 @@ ludus:
         - name: agent.kallus
           firstname: Agent
           lastname: Kallus
-          password: "R3bels!"
+          password: "${AGENT_KALLUS_PASSWORD}"
           path: "OU=Intelligence,DC=galactic,DC=empire"
           groups:
             - Imperial Intelligence
@@ -267,7 +269,7 @@ ludus:
         - name: bounty.hunter
           firstname: Bounty
           lastname: Hunter
-          password: "Carbonite1!"
+          password: "${BOUNTY_HUNTER_PASSWORD}"
           path: "OU=Outer Rim,DC=galactic,DC=empire"
           groups:
             - Outer Rim Enforcers
@@ -300,7 +302,7 @@ ludus:
 
       ludus_ad_acl_mode: custom
       ludus_ad_acl_become_user: "GALACTIC\\darth.vader"
-      ludus_ad_acl_become_password: "Th3F0rce!"
+      ludus_ad_acl_become_password: "${DARTH_VADER_PASSWORD}"
       ludus_ad_acl_entries:
         - principal: "bounty.hunter"
           target: "Imperial Command"
@@ -404,8 +406,8 @@ ludus:
       ludus_parent_domain_fqdn: galactic.empire
       ludus_parent_dc_ip: "10.{{ range_second_octet }}.10.10"
       ludus_domain_admin_user: "darth.vader@galactic.empire"   # Enterprise Admin
-      ludus_domain_admin_password: "Th3F0rce!"
-      ludus_safe_mode_password: "Th3F0rce!"
+      ludus_domain_admin_password: "${DARTH_VADER_PASSWORD}"
+      ludus_safe_mode_password: "${CHILD_DC_SAFE_MODE_PASSWORD}"
 
       # --- weak password policy for the child domain ---
       ludus_password_policy_mode: custom
@@ -438,7 +440,7 @@ ludus:
         - name: luke.skywalker
           firstname: Luke
           lastname: Skywalker
-          password: &luke_pw "Us3TheF0rce!"
+          password: &luke_pw "${LUKE_SKYWALKER_PASSWORD}"
           path: "OU=Jedi Order,DC=rebel,DC=galactic,DC=empire"
           groups:
             - Domain Admins
@@ -447,7 +449,7 @@ ludus:
         - name: han.solo
           firstname: Han
           lastname: Solo
-          password: "Kessel_Run12!"
+          password: "${HAN_SOLO_PASSWORD}"
           path: "OU=Pilots,DC=rebel,DC=galactic,DC=empire"
           groups:
             - Rogue Squadron
@@ -455,7 +457,7 @@ ludus:
         - name: princess.leia
           firstname: Princess
           lastname: Leia
-          password: "Alderaan1!"
+          password: "${PRINCESS_LEIA_PASSWORD}"
           path: "OU=Rebel Alliance,DC=rebel,DC=galactic,DC=empire"
           groups:
             - Rebel Alliance
@@ -464,7 +466,7 @@ ludus:
         - name: svc.rebel
           firstname: SVC
           lastname: Rebel
-          password: "R3sistance!"
+          password: "${SVC_REBEL_PASSWORD}"
           path: "OU=Service Accounts,DC=rebel,DC=galactic,DC=empire"
           groups: []
           password_never_expires: true
@@ -553,7 +555,7 @@ ludus:
       ludus_mssql_install_ssms: false
       ludus_mssql_fix_dotnet_config: true
       ludus_mssql_enable_sa: true
-      ludus_mssql_sa_password: "D34thStar_SA!"
+      ludus_mssql_sa_password: "${MUSTAFAR_SA_PASSWORD}"
       ludus_mssql_enable_xp_cmdshell: true
       ludus_mssql_sysadmins:
         - "GALACTIC\\svc.deathstar"
@@ -567,7 +569,7 @@ ludus:
           user_mappings:
             - local_login: "GALACTIC\\svc.deathstar"
               remote_user: sa
-              remote_password: "Reb3l_SA!"
+              remote_password: "${TATOOINE_SA_PASSWORD}"
 
       ludus_elastic_install_sysmon: true
       ludus_elastic_agent_version: "9.4.2"
@@ -631,7 +633,7 @@ ludus:
       ludus_child_dc_ip: "10.{{ range_second_octet }}.10.11"
       ludus_child_dc_hostname: coruscant
       ludus_domain_admin_user: "luke.skywalker@rebel.galactic.empire"
-      ludus_domain_admin_password: "Us3TheF0rce!"
+      ludus_domain_admin_password: "${LUKE_SKYWALKER_PASSWORD}"
 
       ludus_misconfigs_mode: custom
       ludus_firewall_disabled: true
@@ -644,7 +646,7 @@ ludus:
       ludus_mssql_install_ssms: false
       ludus_mssql_fix_dotnet_config: true
       ludus_mssql_enable_sa: true
-      ludus_mssql_sa_password: "Reb3l_SA!"
+      ludus_mssql_sa_password: "${TATOOINE_SA_PASSWORD}"
       ludus_mssql_enable_xp_cmdshell: true
       ludus_mssql_sysadmins:
         - "REBEL\\svc.rebel"
@@ -658,7 +660,7 @@ ludus:
           user_mappings:
             - local_login: "REBEL\\svc.rebel"
               remote_user: sa
-              remote_password: "D34thStar_SA!"
+              remote_password: "${MUSTAFAR_SA_PASSWORD}"
 
       ludus_elastic_install_sysmon: true
       ludus_elastic_agent_version: "9.4.2"

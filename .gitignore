@@ -224,3 +224,9 @@ __marimo__/
 runs/
 results/
 !tests/fixtures/
+
+# Сторонні скіли Ludus для ШІ-асистента (badsectorlabs/ludus-skills) — не частина MVP;
+# відновлюються за skills-lock.json
+.agents/
+.claude/skills/
+skills-lock.json

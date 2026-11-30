@@ -47,8 +47,8 @@ prompt injection. Додано четверту конфігурацію `hybrid
 
 ## КРИТИЧНА ЗНАХІДКА: new-terms-придушення (ADR 0022)
 
-Перші фінальні прогони дали **rules detection Kerberoasting = 0.00** — студент слушно засумнівався
-(бачив детекцію в Kibana). Розслідування сирих даних: канонічні Kerberos-правила Elastic
+Перші фінальні прогони дали **rules detection Kerberoasting = 0.00**, хоча детекцію
+було видно в Kibana. Розслідування сирих даних: канонічні Kerberos-правила Elastic
 (`Newly Observed RC4 Kerberos Service Ticket Request`, `Kerberos Pre-authentication Disabled for
 User`) — **new-terms** (алертять лише на ПЕРШУ появу нового значення). Повторне тестування тих
 самих сервісних акаунтів у тій самій Elastic **придушило** правила. Golden (19:31) знято ПІСЛЯ
@@ -220,7 +220,7 @@ LLM/recommender; алерти rules у hybrid — вихід baseline, не ет
 ### Як знайшли (друга критична знахідка)
 
 Ручна перевірка недетермінованості hybrid на LSASS-латералі: на тому самому знімку агент ловив то
-4 латерали, то стабільно 1 (5/5 — лише mustafar). Студент слушно засумнівався («має ловити всі 4»).
+4 латерали, то стабільно 1 (5/5 — лише mustafar), хоча очікувалися всі 4.
 Діагностика: `collector/elastic.py` будував `raw` події **лише з `winlog.event_data`**, але
 інтеграція Elastic виносить ключові поля Sysmon-1 (`Image→process.executable`,
 `CommandLine→process.command_line`) у ECS-топрівень. Тож аналізатори отримували процеси **без

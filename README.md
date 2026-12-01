@@ -34,6 +34,7 @@ Active Directory за телеметрією Elastic, відновлює хро�
 - [Налаштування (.env)](#налаштування-env)
 - [Швидкий старт без лабораторії (синтетика)](#швидкий-старт-без-лабораторії-синтетика)
 - [Повний прохід на лабораторії](#повний-прохід-на-лабораторії)
+- [Прогін на готовому знімку](#прогін-на-готовому-знімку)
 - [Довідник команд CLI](#довідник-команд-cli)
 - [Структура теки прогону](#структура-теки-прогону)
 - [Метрики (глосарій)](#метрики-глосарій)
@@ -206,6 +207,35 @@ uv run adir report runs/kerb-01 runs/asrep-01 runs/lsass-01 runs/benign-01 --out
 > includeRAM-rollback збиває годинники всіх VM. Прогони **розділяють у часі** (кожне вікно колектиться
 > на диск), а golden-снапшот — лише для чистого старту серії / аварійного відновлення. Деталі —
 > `docs/methodology.md`, розділ «Повторюваність».
+
+---
+
+## Прогін на готовому знімку
+
+Найчастіший випадок: знімок у `runs/<id>/` **уже існує** (створений колись `collect` із лаби чи
+`--synthetic`, або просто скопійований), і треба лише проаналізувати його — **без лаби й мережі**.
+Усе після `collect` читає заморожені `events.ndjson`/`alerts.ndjson` з теки, тож кроки `run-attack`
+і `collect` пропускаються:
+
+```bash
+# знімок уже лежить у runs/lsass-01/ (manifest.json + ground_truth.json + events/alerts.ndjson)
+uv run adir analyze   runs/lsass-01 --analyzer rules
+uv run adir analyze   runs/lsass-01 --analyzer single_pass --repeats 5
+uv run adir analyze   runs/lsass-01 --analyzer agent       --repeats 5
+uv run adir analyze   runs/lsass-01 --analyzer hybrid      --repeats 5
+uv run adir recommend runs/lsass-01 --analyzer hybrid --operator modeled
+uv run adir evaluate  runs/lsass-01
+uv run adir report    runs/lsass-01 --output runs/lsass-report.html
+```
+
+Для LLM-аналізаторів (`single_pass`/`agent`/`hybrid`) і `recommend` потрібні лише
+`ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL`; `rules`/`evaluate`/`report` не потребують нічого, крім знімка.
+Готові повтори пропускаються (`findings/<analyzer>/repNN.json` вже є) — токени не палляться, тож
+доганяти серію можна безпечно.
+
+> Знімок можна **скопіювати** (`cp -r runs/lsass-01 runs/experiment`) і ганяти аналіз на копії —
+> оригінал лишається незайманим. Саме так зроблено демо: `runs/demo-manual` — готовий знімок, на
+> якому весь конвеєр проганяється без живої лабораторії.
 
 ---
 

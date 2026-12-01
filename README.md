@@ -362,48 +362,66 @@ uv run adir recommend runs/lsass-01 --analyzer hybrid --operator interactive --r
 
 ## Рекомендований сценарій демо
 
-«Атака → агент розслідував → ти вирішив → наступна атака» дискретними раундами. Кожен раунд —
-один виклик `scripts/round.sh` (`collect → analyze → recommend --operator interactive`).
+Два режими: **показ на захисті** (збережений showcase + живий HITL, без лабораторії) і **живі раунди**
+(повний конвеєр на лабі). Для захисту рекомендований перший — швидкий (≈ 3–4 хв) і відтворюваний.
 
-### Варіант А — повністю через CLI (без Caldera UI)
+### На захисті — збережений showcase + живий HITL (без лабораторії)
 
-Атаку запускає сам скрипт через `run-attack`. Нічого натискати в UI не треба:
+Аналіз **не перезапускається**: показуємо збережений показовий повтор **rep01** із `runs/demo-manual`
+(детерміновано, читання файлів), а наживо працюють лише **рекомендувач** і **оператор** (HITL).
+Лабораторія не потрібна; потрібні **інтернет і дійсний `ANTHROPIC_API_KEY`** (рекомендувач — виклик LLM).
 
 ```bash
-# один раз — переконатися, що агенти trusted (інакше кроки не виконаються):
-python3 scripts/caldera-prep-ops.py --fix-agents
+# свіжі копії (оригінал demo-manual не чіпаємо)
+rm -rf runs/defense-show runs/defense-a runs/defense-b runs/defense-c
+cp -r runs/demo-manual runs/defense-show
+for c in a b c; do cp -r runs/demo-manual runs/defense-$c && rm -f runs/defense-$c/findings/hybrid/*.recommendations*; done
 
-# раунд 1: LSASS → SMB lateral (hybrid; чекає ~7 хв відстоювання алертів)
-scripts/round.sh --attack lsass_lateral round1
+uv run adir evaluate runs/defense-show        # матриця метрик (збережений rep01)
+# повнота латералу: single_pass 0 · agent 1 · hybrid 4
+for a in single_pass agent hybrid; do echo "$a: $(jq '[.[] | select(.technique_id=="T1021.002")] | length' runs/defense-show/findings/$a/rep01.json)"; done
 
-# раунд 2: AS-REP (швидко, agent без очікування алертів)
-scripts/round.sh --attack asrep round2 agent -- --allow-unsettled
-
-# … далі kerberoasting / kerberoasting_rc4 тим самим шаблоном
+# живий HITL на свіжих копіях (оператор вирішує наживо):
+uv run adir recommend runs/defense-a --analyzer hybrid --repeat 1 --operator interactive   # затвердити все
+uv run adir recommend runs/defense-b --analyzer hybrid --repeat 1 --operator interactive   # відхилити зайву
 ```
 
-### Варіант Б — атака вручну в Caldera UI
+Повний чеклист, репліки, журнал агента й fallback (якщо зайвої дії немає) — **`docs/demo-runbook.md`**.
+Аналіз не перезапускаємо, бо LLM недетермінований і один прогін може розійтися з таблицями (hybrid за
+N=5: 4, 1, 4, 4, 4).
 
-Коли хочеш показати запуск атаки в інтерфейсі Caldera:
+### Живі раунди (потрібна лабораторія)
 
+Коли треба показати весь цикл «атака → агент розслідував → ти вирішив → наступна атака» на живій лабі.
+Кожен раунд — один виклик `scripts/round.sh` (`(атака →) collect → analyze → recommend --operator
+interactive`). Повільніше (раунд із hybrid ≈ 10 хв через відстоювання алертів) і залежить від стану
+лабораторії, тож для захисту бери попередній режим, а цей — для живого прогону/перевірки.
+
+**Через CLI (атаку запускає сам, без Caldera UI):**
+```bash
+python3 scripts/caldera-prep-ops.py --fix-agents              # раз: агенти trusted
+scripts/round.sh --attack lsass_lateral round1                # hybrid (чекає ~7 хв відстоювання)
+scripts/round.sh --attack asrep round2 agent -- --allow-unsettled   # швидко (agent не чекає алертів)
+# … далі kerberoasting_rc4 тим самим шаблоном
+```
+
+**Через Caldera UI (атака вручну в інтерфейсі):**
 ```bash
 python3 scripts/caldera-prep-ops.py          # підготувати 5 paused-операцій (раз)
 # у Caldera UI: Operations → обрати → Run; засік вікно [t0,t1]
 scripts/round.sh round1 <t0> <t1> lsass_lateral
 ```
 
-### Наприкінці — звіт по всіх раундах
-
+**Наприкінці — звіт по всіх раундах:**
 ```bash
 uv run adir evaluate runs/round1    # (recommend interactive вже пройдено в раунді)
-uv run adir evaluate runs/round2
 uv run adir report runs/round1 runs/round2 … --output runs/demo-report.html
 ```
 
-> **Темп демо.** `hybrid` найповніший, але чекає відстоювання алертів (~7 хв) — тримай один
-> «повільний» hybrid-раунд як кульмінацію, а решту прожени на `agent`/`single_pass` з
-> `--allow-unsettled` для живого темпу. `dcsync`/`benign` — лише через варіант Б (ланцюга в
-> `run-attack` немає). Перевір стан перед демо: `python3 scripts/list-snapshots.py`.
+> **Темп.** `hybrid` найповніший, але чекає відстоювання алертів (~7 хв) — тримай один «повільний»
+> hybrid-раунд як кульмінацію, решту прожени на `agent`/`single_pass` з `--allow-unsettled`.
+> `dcsync`/`benign` — лише через Caldera UI (ланцюга в `run-attack` немає). Перед демо: `python3
+> scripts/list-snapshots.py`; якщо агент untrusted — `caldera-prep-ops.py --fix-agents`.
 
 ---
 

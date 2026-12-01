@@ -38,6 +38,7 @@ Active Directory за телеметрією Elastic, відновлює хро�
 - [Benign-вікно (хибні спрацювання)](#benign-вікно-хибні-спрацювання)
 - [Прогін на готовому знімку](#прогін-на-готовому-знімку)
 - [Інтерактивний HITL (контроль людини)](#інтерактивний-hitl-контроль-людини)
+- [Рекомендований сценарій демо](#рекомендований-сценарій-демо)
 - [Видалення й очистка знімків](#видалення-й-очистка-знімків)
 - [Довідник команд CLI](#довідник-команд-cli)
 - [Допоміжні скрипти](#допоміжні-скрипти)
@@ -359,6 +360,53 @@ uv run adir recommend runs/lsass-01 --analyzer hybrid --operator interactive --r
 
 ---
 
+## Рекомендований сценарій демо
+
+«Атака → агент розслідував → ти вирішив → наступна атака» дискретними раундами. Кожен раунд —
+один виклик `scripts/round.sh` (`collect → analyze → recommend --operator interactive`).
+
+### Варіант А — повністю через CLI (без Caldera UI)
+
+Атаку запускає сам скрипт через `run-attack`. Нічого натискати в UI не треба:
+
+```bash
+# один раз — переконатися, що агенти trusted (інакше кроки не виконаються):
+python3 scripts/caldera-prep-ops.py --fix-agents
+
+# раунд 1: LSASS → SMB lateral (hybrid; чекає ~7 хв відстоювання алертів)
+scripts/round.sh --attack lsass_lateral round1
+
+# раунд 2: AS-REP (швидко, agent без очікування алертів)
+scripts/round.sh --attack asrep round2 agent -- --allow-unsettled
+
+# … далі kerberoasting / kerberoasting_rc4 тим самим шаблоном
+```
+
+### Варіант Б — атака вручну в Caldera UI
+
+Коли хочеш показати запуск атаки в інтерфейсі Caldera:
+
+```bash
+python3 scripts/caldera-prep-ops.py          # підготувати 5 paused-операцій (раз)
+# у Caldera UI: Operations → обрати → Run; засік вікно [t0,t1]
+scripts/round.sh round1 <t0> <t1> lsass_lateral
+```
+
+### Наприкінці — звіт по всіх раундах
+
+```bash
+uv run adir evaluate runs/round1    # (recommend interactive вже пройдено в раунді)
+uv run adir evaluate runs/round2
+uv run adir report runs/round1 runs/round2 … --output runs/demo-report.html
+```
+
+> **Темп демо.** `hybrid` найповніший, але чекає відстоювання алертів (~7 хв) — тримай один
+> «повільний» hybrid-раунд як кульмінацію, а решту прожени на `agent`/`single_pass` з
+> `--allow-unsettled` для живого темпу. `dcsync`/`benign` — лише через варіант Б (ланцюга в
+> `run-attack` немає). Перевір стан перед демо: `python3 scripts/list-snapshots.py`.
+
+---
+
 ## Видалення й очистка знімків
 
 Окремої CLI-команди для видалення немає (планується `adir clean` — див. [Roadmap](#можливі-розширення-roadmap));
@@ -481,18 +529,24 @@ python3 scripts/caldera-prep-ops.py --fix-agents # полагодити untruste
 виконує кроки), а ручний re-trust не тримається — скрипт видаляє untrusted-агентів, і sandcat
 перереєструється довіреним. Додай `--ops`, щоб за один запуск полагодити агентів **і** підготувати операції.
 
-### `scripts/round.sh <name> <t0> <t1> <scenario> [analyzer]` — один раунд HITL
-Обгортка для **напів-живого** демо: `collect` вікна `[t0,t1]` → `analyze` (1 повтор) → `recommend
+### `scripts/round.sh` — один раунд HITL
+Обгортка для **напів-живого** демо: (атака →) `collect` → `analyze` (1 повтор) → `recommend
 --operator interactive`. Імітує «атака → агент розслідував → ти вирішив» дискретними раундами (не
-безперервний стрім — агент-демона немає, конвеєр snapshot-based за дизайном). Бери **нову** назву на кожен раунд.
+безперервний стрім — агент-демона немає, конвеєр snapshot-based за дизайном). Два режими:
 
 ```bash
-scripts/round.sh round1 2026-12-01T14:00:00 2026-12-01T14:06:00 lsass_lateral
-scripts/round.sh round2 2026-12-01T14:20:00 2026-12-01T14:24:00 asrep agent -- --allow-unsettled
+# ПОВНІСТЮ ЧЕРЕЗ CLI — атаку запускає сам (run-attack), без Caldera UI:
+scripts/round.sh --attack lsass_lateral round1
+scripts/round.sh --attack asrep round2 agent -- --allow-unsettled
+
+# РУЧНЕ ВІКНО — атаку запустив сам (напр. у Caldera UI), скрипт збирає задане вікно:
+scripts/round.sh round3 2026-12-01T14:00:00 2026-12-01T14:06:00 lsass_lateral
 ```
 
-`hybrid` (деф.) потребує ~7 хв відстоювання алертів після атаки; для швидшого раунду бери `agent`/
-`single_pass` (не залежать від алертів) з `-- --allow-unsettled`. Решта прапорців після `--` іде в `collect`.
+`--attack` покриває 4 ланцюги (`kerberoasting`, `kerberoasting_rc4`, `asrep`, `lsass_lateral`);
+`dcsync`/`benign` — лише через ручне вікно. `hybrid` (деф.) потребує ~7 хв відстоювання алертів після
+атаки; для швидшого раунду бери `agent`/`single_pass` (не залежать від алертів) з `-- --allow-unsettled`.
+Бери **нову** назву на кожен раунд (знімок і висновки не перезаписуються).
 
 ---
 

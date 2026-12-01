@@ -398,10 +398,15 @@ python3 scripts/show-snapshot.py runs/v4-lsass-01
 за назвами; ключ береться з `.env`.
 
 ```bash
-python3 scripts/caldera-prep-ops.py            # видалити adir-* і створити набір paused
-python3 scripts/caldera-prep-ops.py --delete   # лише видалити всі adir-* операції
-python3 scripts/caldera-prep-ops.py --keep     # створити відсутні, не видаляючи наявні
+python3 scripts/caldera-prep-ops.py              # видалити adir-* і створити набір paused
+python3 scripts/caldera-prep-ops.py --delete     # лише видалити всі adir-* операції
+python3 scripts/caldera-prep-ops.py --keep       # створити відсутні, не видаляючи наявні
+python3 scripts/caldera-prep-ops.py --fix-agents # полагодити untrusted-агентів (без операцій)
 ```
+
+`--fix-agents` лікує відомий quirk: після power/resume агент залипає `trusted=false` (і в операції не
+виконує кроки), а ручний re-trust не тримається — скрипт видаляє untrusted-агентів, і sandcat
+перереєструється довіреним. Додай `--ops`, щоб за один запуск полагодити агентів **і** підготувати операції.
 
 ---
 
@@ -486,6 +491,7 @@ LLM-залежний код тестується на `FakeLLM` (`src/adir/llm/f
 | `висновки вже є, пропускаю` | повтор уже порахований (нормально; захід відновлюваний). Щоб перерахувати — видаліть `findings/<analyzer>/repNN.*` |
 | `для Elastic без наявного маніфесту задай --win-start і --win-end` | немає `manifest.json` — спершу `run-attack` або задайте вікно явно |
 | `.env` не підхоплюється у власному скрипті | передавайте шлях явно: `load_dotenv("/абсолютний/шлях/.env")` |
+| Агент Caldera `trusted=false` (не виконує кроки операції) | після power/resume агент залипає untrusted, і ручний re-trust не тримається. Фікс: `python3 scripts/caldera-prep-ops.py --fix-agents` (видаляє untrusted → sandcat перереєструється довіреним) |
 
 ---
 

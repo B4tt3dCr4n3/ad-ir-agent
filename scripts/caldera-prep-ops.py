@@ -8,12 +8,19 @@ Dev-утиліта (поза замороженим src/). Читає CALDERA_UR
     python3 scripts/caldera-prep-ops.py              # видалити adir-* і створити набір paused
     python3 scripts/caldera-prep-ops.py --delete     # лише видалити всі adir-* операції
     python3 scripts/caldera-prep-ops.py --keep       # створити відсутні, не видаляючи наявні
+    python3 scripts/caldera-prep-ops.py --fix-agents # лише полагодити untrusted-агентів (без операцій)
+    python3 scripts/caldera-prep-ops.py --fix-agents --ops   # полагодити агентів І підготувати операції
+
+--fix-agents лікує відомий quirk: після power/resume окремі агенти залипають trusted=false, і PATCH
+не тримається. Скрипт ВИДАЛЯЄ untrusted-агентів — sandcat (scheduled task) перереєструється за секунди
+вже довіреним. Нетрастований агент в операції не виконує кроки.
 """
 from __future__ import annotations
 
 import json
 import ssl
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -40,8 +47,12 @@ def load_env() -> dict[str, str]:
 
 
 def main(argv: list[str]) -> int:
-    do_delete = "--keep" not in argv
-    do_create = "--delete" not in argv
+    args = set(argv)
+    do_fix = "--fix-agents" in args
+    # --fix-agents сам по собі операцій не чіпає; щоб і те, й те — додай --ops (або --delete/--keep)
+    want_ops = (not do_fix) or bool(args & {"--delete", "--keep", "--ops"})
+    do_delete = want_ops and "--keep" not in args
+    do_create = want_ops and "--delete" not in args
 
     env = load_env()
     url = env.get("CALDERA_URL", "").rstrip("/")
@@ -79,6 +90,23 @@ def main(argv: list[str]) -> int:
             if name in n:
                 return sid
         return None
+
+    # 0. полагодити untrusted-агентів: видалити їх -> sandcat перереєструється довіреним
+    if do_fix:
+        untrusted = [a for a in api("GET", "agents") if not a.get("trusted")]
+        print(f"Untrusted-агентів: {len(untrusted)}")
+        for a in untrusted:
+            try:
+                api("DELETE", f"agents/{a['paw']}")
+                print(f"  - видалено {a.get('host',''):<12} ({a['paw']}) — чекаю перереєстрації")
+            except Exception as e:
+                print(f"  ! {a.get('host','')}: {e}")
+        if untrusted:
+            time.sleep(25)
+            print("  стан після:")
+            for a in sorted(api("GET", "agents"), key=lambda x: x.get("host", "")):
+                print(f"    {a.get('host',''):<12} trusted={a.get('trusted')}")
+        print()
 
     # 1. видалити наявні adir-* операції
     if do_delete:

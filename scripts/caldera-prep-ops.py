@@ -8,12 +8,12 @@ Dev-утиліта (поза замороженим src/). Читає CALDERA_UR
     python3 scripts/caldera-prep-ops.py              # видалити adir-* і створити набір paused
     python3 scripts/caldera-prep-ops.py --delete     # лише видалити всі adir-* операції
     python3 scripts/caldera-prep-ops.py --keep       # створити відсутні, не видаляючи наявні
-    python3 scripts/caldera-prep-ops.py --fix-agents # лише полагодити untrusted-агентів (без операцій)
-    python3 scripts/caldera-prep-ops.py --fix-agents --ops   # полагодити агентів І підготувати операції
+    python3 scripts/caldera-prep-ops.py --fix-agents # полагодити untrusted-агентів
+    python3 scripts/caldera-prep-ops.py --fix-agents --ops   # агенти + операції за один запуск
 
---fix-agents лікує відомий quirk: після power/resume окремі агенти залипають trusted=false, і PATCH
-не тримається. Скрипт ВИДАЛЯЄ untrusted-агентів — sandcat (scheduled task) перереєструється за секунди
-вже довіреним. Нетрастований агент в операції не виконує кроки.
+--fix-agents лікує відомий quirk: після power/resume окремі агенти залипають trusted=false,
+і PATCH не тримається. Скрипт ВИДАЛЯЄ untrusted-агентів — sandcat (scheduled task)
+перереєструється за секунди вже довіреним. Нетрастований агент в операції не виконує кроки.
 """
 from __future__ import annotations
 
@@ -28,11 +28,11 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # (назва операції, назва адверсарі, назва fact-джерела)
 PLAN = [
-    ("adir-kerberoasting",     "ADIR: Kerberoasting (T1558.003)",                        "basic"),
-    ("adir-kerberoasting-rc4", "ADIR: Kerberoasting RC4 (T1558.003)",                    "basic"),
-    ("adir-asrep",             "ADIR: AS-REP Roasting (T1558.004)",                      "basic"),
-    ("adir-dcsync",            "ADIR: DCSync (T1003.006)",                               "adir-lab"),
-    ("adir-lsass-lateral",     "ADIR: LSASS dump -> SMB lateral (T1003.001/T1021.002)",  "adir-lab"),
+    ("adir-kerberoasting", "ADIR: Kerberoasting (T1558.003)", "basic"),
+    ("adir-kerberoasting-rc4", "ADIR: Kerberoasting RC4 (T1558.003)", "basic"),
+    ("adir-asrep", "ADIR: AS-REP Roasting (T1558.004)", "basic"),
+    ("adir-dcsync", "ADIR: DCSync (T1003.006)", "adir-lab"),
+    ("adir-lsass-lateral", "ADIR: LSASS dump -> SMB lateral (T1003.001/T1021.002)", "adir-lab"),
 ]
 
 
@@ -149,7 +149,8 @@ def main(argv: list[str]) -> int:
             }
             res = api("POST", "operations", body)
             hg = len(res.get("host_group", []) or [])
-            print(f"  + {op_name:<22} state={res.get('state','?'):<7} хостів={hg} id={str(res.get('id',''))[:8]}")
+            oid = str(res.get("id", ""))[:8]
+            print(f"  + {op_name:<22} state={res.get('state','?'):<7} хостів={hg} id={oid}")
 
     print("\nПоточні операції:")
     for o in api("GET", "operations"):

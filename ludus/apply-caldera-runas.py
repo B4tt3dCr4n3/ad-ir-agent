@@ -90,7 +90,8 @@ def main(argv: list[str]) -> int:
             )
             result = session.run_ps(run)
             # cleanup окремо, щоб його успіх НЕ маскував помилку скрипта
-            session.run_ps(f"Remove-Item '{TMP_B64}','{TMP_PS1}' -Force -ErrorAction SilentlyContinue")
+            cleanup = f"Remove-Item '{TMP_B64}','{TMP_PS1}' -Force -ErrorAction SilentlyContinue"
+            session.run_ps(cleanup)
             print(result.std_out.decode(errors="replace").strip() or "(порожній вивід)")
             if result.status_code != 0:
                 err = result.std_err.decode(errors="replace")

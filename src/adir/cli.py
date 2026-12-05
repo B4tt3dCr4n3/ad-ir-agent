@@ -303,7 +303,7 @@ def evaluate(run_dir: RunDir) -> None:
     if any(ev.response for ev in evaluations.values()):
         resp_cols = ("containment_rate", "collateral", "false_containment_rate")
         typer.echo("")
-        typer.echo(f"{'reagування':<12} {'N':>3}  " + "  ".join(f"{c:>21}" for c in resp_cols))
+        typer.echo(f"{'реагування':<12} {'N':>3}  " + "  ".join(f"{c:>21}" for c in resp_cols))
         for name, ev in evaluations.items():
             if not ev.response:
                 continue
